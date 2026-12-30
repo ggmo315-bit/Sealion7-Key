@@ -3,7 +3,7 @@
 BYD 씨라이언7(Sealion 7) 비공식 안드로이드 리모컨 앱입니다. BYD 클라우드 API(해외/한국 엔드포인트)를 사용합니다.
 
 ## 최신 버전
-- 현재 배포: **v0.9.2** (versionCode 20)
+- 현재 배포: **v0.9.3** (versionCode 21)
 - 앱 설치 파일: [Sealion7-Key.apk](Sealion7-Key.apk)
 - 앱 내 **설정 → 업데이트 (GitHub)** 버튼이 이 저장소의 `version.json`을 읽어 상위 버전일 때 APK를 내려받아 설치합니다.
 

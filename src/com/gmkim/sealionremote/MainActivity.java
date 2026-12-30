@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
     private final java.util.Set<String> pressedTileIds = new java.util.HashSet<>();
     private final java.util.Set<String> lastActiveTiles = new java.util.HashSet<>();
     private ToneGenerator toneGen;
+    private final List<TextView> airTempViews = new ArrayList<>();
     private LinearLayout tileGrid;
     private LinkedHashMap<String, TileDef> tileDefs;
     private final Map<String, List<TextView>> tileLabels = new LinkedHashMap<>();
@@ -548,6 +549,7 @@ public class MainActivity extends Activity {
         tileGrid.removeAllViews();
         tileLabels.clear();
         tileViewsRefs.clear();
+        airTempViews.clear();
         List<String> layout = Prefs.tileLayout(this);
         boolean simple = Prefs.simpleMode(this);
         int tileHeight = dp(simple ? 100 : 104);
@@ -626,26 +628,37 @@ public class MainActivity extends Activity {
             return true;
         });
         boolean simple = Prefs.simpleMode(this);
+        boolean airOn = "air_on".equals(d.id);
         ImageView iv = new ImageView(this);
         iv.setImageResource(d.iconRes);
         iv.setColorFilter(d.iconColor);
-        int iconDp = simple ? 34 : 28;
+        int iconDp = airOn ? (simple ? 26 : 22) : (simple ? 34 : 28);
         box.addView(iv, new LinearLayout.LayoutParams(dp(iconDp), dp(iconDp)));
-        String sub;
-        if ("air_on".equals(d.id)) sub = targetTemp + "°C";
-        else if (simple) sub = "";
-        else sub = isMacroId(d.id) ? macroSummary(d.id) : d.sub;
+        String sub = airOn ? "" : (simple ? "" : (isMacroId(d.id) ? macroSummary(d.id) : d.sub));
         TextView tv = new TextView(this);
         tv.setText(sub.isEmpty() ? d.title : d.title + "\n" + sub);
-        tv.setTextSize(simple ? 15f : 13f);
+        tv.setTextSize(airOn ? (simple ? 14f : 12.5f) : (simple ? 15f : 13f));
         tv.setTextColor(simple ? Color.WHITE : TXT);
         if (simple) tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setGravity(Gravity.CENTER);
-        tv.setMaxLines((simple && !"air_on".equals(d.id)) ? 1 : 2);
+        tv.setMaxLines(airOn ? 1 : (simple ? 1 : 2));
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = dp(5);
+        tlp.topMargin = dp(airOn ? 3 : 5);
         box.addView(tv, tlp);
+        if (airOn) {
+            // Temperature sits inside the tile as a compact second line.
+            TextView tvTemp = new TextView(this);
+            tvTemp.setText(targetTemp + "°C");
+            tvTemp.setTextSize(simple ? 12f : 11f);
+            tvTemp.setTextColor(0xFF9DD6FF);
+            tvTemp.setGravity(Gravity.CENTER);
+            tvTemp.setIncludeFontPadding(false);
+            tvTemp.setMaxLines(1);
+            box.addView(tvTemp, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            airTempViews.add(tvTemp);
+        }
         List<TextView> list = tileLabels.get(d.id);
         if (list == null) {
             list = new ArrayList<>();
@@ -799,23 +812,26 @@ public class MainActivity extends Activity {
         final String id = layout.get(idx);
         String name = id.isEmpty() ? "빈 칸" : tileDefs.get(id).title;
         final boolean macro = isMacroId(id);
-        final String[] opts = macro
-                ? new String[]{"구성 편집 (기능 선택)", "기능 변경", "이동 (자리 바꾸기)", "삭제 (빈 칸으로)"}
-                : new String[]{"기능 변경", "이동 (자리 바꾸기)", "삭제 (빈 칸으로)"};
+        final boolean air = "air_on".equals(id) || "air_off".equals(id);
+        final java.util.List<String> opts = new ArrayList<>();
+        if (air) opts.add("공조 설정 (온도·지속·공기)");
+        if (macro) opts.add("구성 편집 (기능 선택)");
+        opts.add("기능 변경");
+        opts.add("이동 (자리 바꾸기)");
+        opts.add("삭제 (빈 칸으로)");
         new AlertDialog.Builder(this)
                 .setTitle(name + " 버튼")
-                .setItems(opts, (d, w) -> {
-                    int pos = w;
-                    if (macro) {
-                        if (pos == 0) {
-                            openMacroEditor(id);
-                            return;
-                        }
-                        pos--;
-                    }
-                    if (pos == 0) openFunctionPicker(idx);
-                    else if (pos == 1) openMovePicker(idx);
-                    else {
+                .setItems(opts.toArray(new String[0]), (d, w) -> {
+                    String choice = opts.get(w);
+                    if (choice.startsWith("공조 설정")) {
+                        openClimateSettingsDialog();
+                    } else if (choice.startsWith("구성 편집")) {
+                        openMacroEditor(id);
+                    } else if (choice.equals("기능 변경")) {
+                        openFunctionPicker(idx);
+                    } else if (choice.startsWith("이동")) {
+                        openMovePicker(idx);
+                    } else {
                         layout.set(idx, "");
                         Prefs.setTileLayout(this, layout);
                         rebuildTileGrid();
@@ -852,6 +868,66 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("취소", null)
                 .show();
+    }
+
+    /** Long-press on a climate tile: adjust temperature, run duration and air mode. */
+    private void openClimateSettingsDialog() {
+        if (!alive()) return;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+
+        final TextView tempVal = text(targetTemp + "°C", 17f, ACCENT);
+        LinearLayout trow = new LinearLayout(this);
+        trow.setOrientation(LinearLayout.HORIZONTAL);
+        trow.setGravity(Gravity.CENTER_VERTICAL);
+        trow.addView(text("공조 온도", 15f, TXT), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        trow.addView(smallButton("−", v -> {
+            changeTemp(-1);
+            tempVal.setText(targetTemp + "°C");
+        }));
+        LinearLayout.LayoutParams tvlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tvlp.leftMargin = dp(10);
+        tvlp.rightMargin = dp(10);
+        trow.addView(tempVal, tvlp);
+        trow.addView(smallButton("+", v -> {
+            changeTemp(1);
+            tempVal.setText(targetTemp + "°C");
+        }));
+        box.addView(trow);
+
+        final Button durChoice = smallButton(durLabel(Prefs.climateDuration(this)), v -> {
+            int cur = Prefs.climateDuration(this);
+            Prefs.setClimateDuration(this, cur >= 5 ? 1 : cur + 1);
+            updateSettingLabels();
+            updateTempLabel();
+            ((Button) v).setText(durLabel(Prefs.climateDuration(this)));
+        });
+        box.addView(dialogRow("공조 지속 시간", durChoice));
+
+        final Button airChoice = smallButton(Prefs.climateCycle(this) == 2 ? "실내 순환" : "외기", v -> {
+            Prefs.setClimateCycle(this, Prefs.climateCycle(this) == 2 ? 1 : 2);
+            updateSettingLabels();
+            ((Button) v).setText(Prefs.climateCycle(this) == 2 ? "실내 순환" : "외기");
+        });
+        box.addView(dialogRow("공조 공기", airChoice));
+
+        new AlertDialog.Builder(this)
+                .setTitle("공조 설정")
+                .setView(box)
+                .setPositiveButton("닫기", null)
+                .show();
+    }
+
+    private LinearLayout dialogRow(String label, View control) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(8), 0, 0);
+        row.addView(text(label, 15f, TXT), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(control);
+        return row;
     }
 
     private void openFunctionPicker(final int idx) {
@@ -1354,7 +1430,7 @@ public class MainActivity extends Activity {
 
     private void updateTempLabel() {
         tempView.setText("공조 온도 " + targetTemp + "°C · " + durLabel(Prefs.climateDuration(this)));
-        setTileLabel("air_on", "공조 켜기\n" + targetTemp + "°C");
+        for (TextView t : airTempViews) t.setText(targetTemp + "°C");
     }
 
     private Map<String, Object> climateParams() {
