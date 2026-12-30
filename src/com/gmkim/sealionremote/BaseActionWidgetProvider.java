@@ -1,5 +1,6 @@
 package com.gmkim.sealionremote;
 
+import android.app.KeyguardManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
@@ -12,7 +13,19 @@ import android.widget.RemoteViews;
 abstract class BaseActionWidgetProvider extends AppWidgetProvider {
     static final String ACTION_CLICK = "com.gmkim.sealionremote.WIDGET_CLICK";
 
+    /** Set on taps that come from the status notification (which also shows on the lock screen). */
+    static final String EXTRA_FROM_NOTIF = "from_notif";
+
     abstract String actionId();
+
+    /** Click intent for a button in the status notification. */
+    static PendingIntent notifClick(Context c, Class<? extends BaseActionWidgetProvider> cls) {
+        Intent click = new Intent(c, cls);
+        click.setAction(ACTION_CLICK);
+        click.putExtra(EXTRA_FROM_NOTIF, true);
+        return PendingIntent.getBroadcast(c, cls.getName().hashCode() + 1, click,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
 
     abstract int iconRes();
 
@@ -54,8 +67,19 @@ abstract class BaseActionWidgetProvider extends AppWidgetProvider {
         if (context == null || intent == null) return;
         if (!ACTION_CLICK.equals(intent.getAction())) return;
         final Context app = context.getApplicationContext();
-        final PendingResult pending = goAsync();
         final String action = actionId();
+        if (intent.getBooleanExtra(EXTRA_FROM_NOTIF, false)
+                && ("unlock".equals(action) || "depart".equals(action))) {
+            // Anyone holding the locked phone can tap a notification button:
+            // never open the car from the lock screen.
+            KeyguardManager km = (KeyguardManager) app.getSystemService(Context.KEYGUARD_SERVICE);
+            if (km != null && km.isKeyguardLocked()) {
+                ProximityService.announceCommand(app,
+                        labelFor() + ": 폰 잠금을 풀고 눌러 주세요", R.raw.snd_fail);
+                return;
+            }
+        }
+        final PendingResult pending = goAsync();
         new Thread(() -> {
             try {
                 WidgetExecutor.run(app, action);
