@@ -123,6 +123,7 @@ public class MainActivity extends Activity {
     private AlertDialog pickDialog;
     private static final int REQ_PERMS = 1001;
     private volatile Map<String, Object> lastRt;
+    private volatile int statusSeqCounter = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -2899,17 +2900,26 @@ public class MainActivity extends Activity {
     }
 
     private void refreshStatusNow() {
-        refreshStatusNowRetry(0);
+        final int seq = ++statusSeqCounter;
+        ui.postDelayed(() -> {
+            if (seq == statusSeqCounter) {
+                statusSeqCounter++;
+                markStatusUnknown("상태 확인 실패: 응답이 너무 늦어요");
+                setResult("상태 확인 실패: 응답이 늦어요. 다시 시도해 주세요");
+            }
+        }, 30000L);
+        refreshStatusNowRetry(0, seq);
     }
 
-    private void refreshStatusNowRetry(int attempt) {
+    private void refreshStatusNowRetry(int attempt, final int seq) {
         BydApi a = api;
-        if (a == null || demo) return;
+        if (a == null || demo || seq != statusSeqCounter) return;
         Map<String, Object> rt;
         try {
             ensureTables();
             rt = a.realtime(vin, energyType);
         } catch (Exception e) {
+            if (seq != statusSeqCounter) return;
             if (attempt == 0 && api == a && !demo) {
                 // Same recovery as reopening the app: build a fresh session and retry the read once.
                 try {
@@ -2921,33 +2931,31 @@ public class MainActivity extends Activity {
                     if (!vs.isEmpty()) {
                         Map<String, Object> chosen = chooseVehicle(vs);
                         if (chosen == null) chosen = vs.get(0);
-                        if (api == a && !demo) {
+                        if (api == a && !demo && seq == statusSeqCounter) {
                             api = fresh;
                             vin = BydApi.s(chosen.get("vin"));
                             energyType = BydApi.normalizeEnergy(BydApi.s(chosen.get("energyType")));
                             pinHash = Crypto.md5Hex(Prefs.pin(this));
-                            refreshStatusNowRetry(1);
+                            refreshStatusNowRetry(1, seq);
                             return;
                         }
                     }
                 } catch (Exception ignored) {
                 }
             }
-            if (e instanceof BydApi.ApiException) {
-                final String msg = "상태 확인 실패: " + describe((BydApi.ApiException) e);
-                post(() -> {
-                    if (api != a) return;
-                    markStatusUnknown(msg);
-                });
-            } else {
-                final String msg = "상태 확인 오류: " + e.getMessage();
-                post(() -> {
-                    if (api != a) return;
-                    markStatusUnknown(msg);
-                });
-            }
+            if (seq != statusSeqCounter) return;
+            final String msg = (e instanceof BydApi.ApiException)
+                    ? ("상태 확인 실패: " + describe((BydApi.ApiException) e))
+                    : ("상태 확인 오류: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+            post(() -> {
+                if (api != a || seq != statusSeqCounter) return;
+                statusSeqCounter++;
+                markStatusUnknown(msg);
+                setResult(msg);
+            });
             return;
         }
+        if (seq != statusSeqCounter) return;
         if (!BydApi.isRealtimeReady(rt)) {
             Map<String, Object> shared = ProximityService.lastStatus;
             if (shared != null && BydApi.isRealtimeReady(shared)) rt = shared;
@@ -2956,10 +2964,12 @@ public class MainActivity extends Activity {
         lastRt = rt;
         final Map<String, Object> shown = rt;
         post(() -> {
-            if (api != a || demo) return;
+            if (api != a || demo || seq != statusSeqCounter) return;
+            statusSeqCounter++;
             applyStatus(shown);
             updateSeatButtons();
             updateTileVisualStates(true);
+            setResult("상태 업데이트 완료");
         });
     }
 

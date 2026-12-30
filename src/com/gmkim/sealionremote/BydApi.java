@@ -160,8 +160,8 @@ public class BydApi {
 
         HttpURLConnection conn = (HttpURLConnection) new URL(baseUrl + endpoint).openConnection();
         conn.setRequestMethod("POST");
-        conn.setConnectTimeout(20000);
-        conn.setReadTimeout(30000);
+        conn.setConnectTimeout(12000);
+        conn.setReadTimeout(18000);
         conn.setDoOutput(true);
         conn.setRequestProperty("accept-encoding", "identity");
         conn.setRequestProperty("content-type", "application/json; charset=UTF-8");
@@ -578,8 +578,8 @@ public class BydApi {
         if (isRealtimeReady(latest)) return latest;
         String serial = s(latest.get("requestSerial"));
         if (serial.isEmpty()) return latest;
-        for (int i = 0; i < 10; i++) {
-            Thread.sleep(1500);
+        for (int i = 0; i < 6; i++) {
+            Thread.sleep(1200);
             Map<String, Object> pollInner = innerBase(nowMs(), vin, serial);
             pollInner.put("energyType", normalizeEnergy(energyType));
             pollInner.put("tboxVersion", tboxVersion);
@@ -628,8 +628,8 @@ public class BydApi {
         if (isGpsReady(latest)) return latest;
         String serial = s(latest.get("requestSerial"));
         if (serial.isEmpty()) return latest;
-        for (int i = 0; i < 10; i++) {
-            Thread.sleep(1500);
+        for (int i = 0; i < 6; i++) {
+            Thread.sleep(1200);
             Map<String, Object> pollInner = innerBase(nowMs(), vin, serial);
             try {
                 Object pr = authed("/control/getGpsInfoResult", pollInner, null, true, vin);

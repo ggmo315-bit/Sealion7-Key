@@ -1,8 +1,8 @@
 {
-  "versionCode": 46,
-  "versionName": "0.9.28",
+  "versionCode": 47,
+  "versionName": "0.9.29",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "업데이트 다운로드 캐시 문제·설치 화면 오류 수정: 최신 APK를 커밋 고정 주소로 받고 파일 검증, 설치 URI 권한 보강",
-  "apkSha": "6e0197b9710b3c37ba015af2c064668186b73231"
+  "notes": "상태 확인이 멈추지 않게 30초 제한·완료/실패 표시, 응답 대기시간 단축",
+  "apkSha": "8fdbd29525961446804b0e1f3046d7409d417d6f"
 }
