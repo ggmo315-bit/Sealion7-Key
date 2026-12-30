@@ -25,11 +25,18 @@ final class ProximityLogic {
     static final int ACTION_LOCK = 2;
 
     static final long UNLOCK_COOLDOWN_MS = 30000L;
+    /**
+     * While unknown, a signal that stays below the open threshold this long also
+     * confirms "not next to the car" (otherwise a phone that never leaves the car's
+     * radio range after a restart would never unlock).
+     */
+    static final long UNKNOWN_ARM_MS = 20000L;
     private static final float ALPHA = 0.35f;
 
     private int state = STATE_UNKNOWN;
     private float smoothed = Float.NaN;
     private long farSince = 0;
+    private long belowSince = 0;
     private long lastScanAt = 0;
     private long lastUnlockAt = 0;
     private long lastLockAt = 0;
@@ -42,6 +49,7 @@ final class ProximityLogic {
         state = STATE_UNKNOWN;
         smoothed = Float.NaN;
         farSince = 0;
+        belowSince = 0;
     }
 
     /** Called when a scan starts: unknown again, silence counts from now. */
@@ -61,6 +69,7 @@ final class ProximityLogic {
         smoothed = Float.isNaN(smoothed) ? rssi : ALPHA * rssi + (1 - ALPHA) * smoothed;
         if (smoothed >= openTh) {
             farSince = 0;
+            belowSince = 0;
             if (state == STATE_FAR && (lastLockAt == 0 || now - lastLockAt >= UNLOCK_COOLDOWN_MS)) {
                 state = STATE_NEAR;
                 lastUnlockAt = now;
@@ -90,6 +99,10 @@ final class ProximityLogic {
             return ACTION_NONE;
         }
         farSince = 0;
+        if (state == STATE_UNKNOWN) {
+            if (belowSince == 0) belowSince = now;
+            else if (now - belowSince >= UNKNOWN_ARM_MS) state = STATE_FAR;
+        }
         return ACTION_NONE;
     }
 

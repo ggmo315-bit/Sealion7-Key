@@ -255,6 +255,13 @@ public class ProximityService extends Service {
 
     private String notificationText() {
         String base = statusLine;
+        if (Prefs.proxEnabled(this)) {
+            // Show what the automation really sees, so a problem is visible at a glance.
+            base += "\n" + (Prefs.proxDryRun(this) ? "근접 시험(알림만): " : "근접 자동화: ") + proxState;
+            if (bleScanning && lastRssiAtMs > 0 && System.currentTimeMillis() - lastRssiAtMs < 30000L) {
+                base += " · " + lastRssi + " dBm";
+            }
+        }
         if (alertCount > 0) base += " · 알림 " + alertCount + "건";
         if (!lastAlertText.isEmpty()) base += "\n" + lastAlertText;
         return base;
@@ -450,7 +457,6 @@ public class ProximityService extends Service {
         double range = BydApi.dbl(rt.get("enduranceMileage"));
         if (Double.isNaN(range)) range = BydApi.dbl(rt.get("evEndurance"));
         if (!Double.isNaN(range) && range >= 0) sb.append((int) Math.round(range)).append("km · ");
-        if (Prefs.proxEnabled(this)) sb.append(Prefs.proxDryRun(this) ? "근접 시험(알림만) · " : "근접 자동화 켜짐 · ");
         sb.append(timeStr(System.currentTimeMillis()));
         return sb.toString();
     }
@@ -535,11 +541,18 @@ public class ProximityService extends Service {
     private void startBle() {
         String addr = Prefs.proxDeviceAddr(this);
         if (addr == null || addr.isEmpty()) {
-            proxState = "기기 선택 필요";
+            proxState = "차 블루투스 기기를 선택해 주세요";
             updateStatusLine("● 실행 중 · 근접 자동화: 블루투스 기기 선택 필요");
             return;
         }
         if (bleScanning && addr.equalsIgnoreCase(scanAddr)) return;
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            // Without it Android delivers no scan results at all, silently.
+            proxState = "위치 권한 필요 (앱 설정에서 허용)";
+            refreshStatusNotification();
+            return;
+        }
         if (bleScanning) stopBle();
         BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
         BluetoothAdapter ad = bm == null ? null : bm.getAdapter();
@@ -592,7 +605,8 @@ public class ProximityService extends Service {
             bleScanning = true;
             scanAddr = wantAddr;
             firstSignalLogged = false;
-            proxState = "스캔 중 (신호 대기)";
+            proxState = "스캔 중 (차 신호 없음)";
+            refreshStatusNotification();
             logic.onScanStart(SystemClock.elapsedRealtime());
             Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접: 스캔 시작 (" + wantAddr + ")");
         } catch (Exception e) {
@@ -695,8 +709,7 @@ public class ProximityService extends Service {
                 Prefs.proxOpenRssi(this), Prefs.proxLockRssi(this),
                 Prefs.proxConfirmMs(this), Prefs.proxGraceSec(this) * 1000L,
                 Prefs.proxSnoozeUntil(this) > System.currentTimeMillis());
-        proxState = logic.state() == ProximityLogic.STATE_NEAR ? "근접 (차 옆)"
-                : (logic.state() == ProximityLogic.STATE_FAR ? "이탈" : "대기 (미확인)");
+        syncProxState();
         if (action == ProximityLogic.ACTION_UNLOCK) {
             lastUnlockAt = SystemClock.elapsedRealtime();
             onProximity(true, System.currentTimeMillis(), false);
@@ -741,7 +754,20 @@ public class ProximityService extends Service {
             }
         } catch (Exception ignored) {
         }
+        if (bleScanning) syncProxState();
         armWakeAlarm();
+    }
+
+    /** Put the state machine's view into the notification text (BLE thread). */
+    private void syncProxState() {
+        int st = logic.state();
+        boolean heard = lastRssiAtMs > 0 && System.currentTimeMillis() - lastRssiAtMs < 30000L;
+        String now = st == ProximityLogic.STATE_NEAR ? "차 옆 (열림 처리됨)"
+                : st == ProximityLogic.STATE_FAR ? "떨어져 있음 (다가오면 열림)"
+                : heard ? "준비 중 (차에서 잠시 떨어지면 시작)" : "스캔 중 (차 신호 없음)";
+        if (now.equals(proxState)) return;
+        proxState = now;
+        refreshStatusNotification();
     }
 
     private void cancelPendingAction() {
