@@ -15,6 +15,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.graphics.Typeface;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
+import android.view.MotionEvent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -76,6 +79,10 @@ public class MainActivity extends Activity {
     private Button autoBtn, durBtn, cycleBtn, confirmBtn, countryBtn;
     private TextView proxStatusView;
     private Button simpleDashBtn;
+    private final Map<String, List<View>> tileViewsRefs = new LinkedHashMap<>();
+    private final java.util.Set<String> pressedTileIds = new java.util.HashSet<>();
+    private final java.util.Set<String> lastActiveTiles = new java.util.HashSet<>();
+    private ToneGenerator toneGen;
     private LinearLayout tileGrid;
     private LinkedHashMap<String, TileDef> tileDefs;
     private final Map<String, List<TextView>> tileLabels = new LinkedHashMap<>();
@@ -522,8 +529,8 @@ public class MainActivity extends Activity {
         addTileDef("lock", "잠금", "문 잠금", R.drawable.ic_lock, 0xFF1B3B2C, 0xFF6BDF9A);
         addTileDef("unlock", "잠금 해제", "문 열기", R.drawable.ic_lock_open, 0xFF1B3350, 0xFF7DD3FC);
         addTileDef("hazard", "비상등", "불 켜기", R.drawable.ic_warning, 0xFF3A2A16, 0xFFFFB454);
-        addTileDef("air_on", "공조 켜기", "냉·난방", R.drawable.ic_ac_unit, 0xFF163A3F, 0xFF7DD3FC);
-        addTileDef("air_off", "공조 끄기", "공조 정지", R.drawable.ic_power_settings_new, 0xFF2A2F3A, MUTED);
+        addTileDef("air_on", "공조 켜기", "", R.drawable.ic_ac_unit, 0xFF163A3F, 0xFF7DD3FC);
+        addTileDef("air_off", "공조 끄기", "STOP · 공조 정지", R.drawable.ic_power_settings_new, 0xFF2A2F3A, MUTED);
         addTileDef("find", "차 찾기", "불+경음", R.drawable.ic_search, 0xFF15303A, ACCENT);
         addTileDef("win_close", "창문 닫기", "전체 창문", R.drawable.ic_window, 0xFF1D3A2F, 0xFF6BDF9A);
         addTileDef("win_open", "창문 환기", "전체 창문", R.drawable.ic_air, 0xFF1D3A2F, ACCENT);
@@ -540,6 +547,7 @@ public class MainActivity extends Activity {
         if (tileGrid == null) return;
         tileGrid.removeAllViews();
         tileLabels.clear();
+        tileViewsRefs.clear();
         List<String> layout = Prefs.tileLayout(this);
         boolean simple = Prefs.simpleMode(this);
         int tileHeight = dp(simple ? 100 : 104);
@@ -572,6 +580,8 @@ public class MainActivity extends Activity {
             }
             tileGrid.addView(r);
         }
+        lastActiveTiles.clear();
+        updateTileVisualStates(false);
         // Keep an add button whenever a slot is free (also after whole rows were deleted).
         boolean hasFree = false;
         for (String id : layout) if (id.isEmpty()) { hasFree = true; break; }
@@ -592,10 +602,25 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
-        box.setBackground(roundBg(d.bg, 14f));
+        box.setBackground(tileBackground(d.bg, false));
         box.setPadding(dp(4), dp(8), dp(4), dp(8));
         box.setClickable(true);
-        box.setOnClickListener(v -> onTileTap(d.id));
+        box.setOnTouchListener((v, ev) -> {
+            int a = ev.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) v.setAlpha(0.55f);
+            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) v.setAlpha(1f);
+            return false;
+        });
+        box.setOnClickListener(v -> {
+            playUiTone(ToneGenerator.TONE_PROP_BEEP, 35);
+            pressedTileIds.add(d.id);
+            updateTileVisualStates(false);
+            ui.postDelayed(() -> {
+                pressedTileIds.remove(d.id);
+                updateTileVisualStates(false);
+            }, 1500);
+            onTileTap(d.id);
+        });
         box.setOnLongClickListener(v -> {
             openTileMenu(idx);
             return true;
@@ -606,14 +631,17 @@ public class MainActivity extends Activity {
         iv.setColorFilter(d.iconColor);
         int iconDp = simple ? 34 : 28;
         box.addView(iv, new LinearLayout.LayoutParams(dp(iconDp), dp(iconDp)));
-        String sub = simple ? "" : (isMacroId(d.id) ? macroSummary(d.id) : d.sub);
+        String sub;
+        if ("air_on".equals(d.id)) sub = targetTemp + "°C";
+        else if (simple) sub = "";
+        else sub = isMacroId(d.id) ? macroSummary(d.id) : d.sub;
         TextView tv = new TextView(this);
         tv.setText(sub.isEmpty() ? d.title : d.title + "\n" + sub);
         tv.setTextSize(simple ? 15f : 13f);
         tv.setTextColor(simple ? Color.WHITE : TXT);
         if (simple) tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setGravity(Gravity.CENTER);
-        tv.setMaxLines(simple ? 1 : 2);
+        tv.setMaxLines((simple && !"air_on".equals(d.id)) ? 1 : 2);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.topMargin = dp(5);
@@ -624,7 +652,93 @@ public class MainActivity extends Activity {
             tileLabels.put(d.id, list);
         }
         list.add(tv);
+        List<View> vlist = tileViewsRefs.get(d.id);
+        if (vlist == null) {
+            vlist = new ArrayList<>();
+            tileViewsRefs.put(d.id, vlist);
+        }
+        vlist.add(box);
         return box;
+    }
+
+    // ---- tile press/active feedback & short sounds ----
+
+    private void playUiTone(int tone, int durationMs) {
+        if (!Prefs.notifSound(this)) return;
+        try {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am != null && am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return;
+            if (toneGen == null) toneGen = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 70);
+            toneGen.startTone(tone, durationMs);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private GradientDrawable tileBackground(int baseColor, boolean active) {
+        GradientDrawable g = new GradientDrawable();
+        int r = Color.red(baseColor), gr = Color.green(baseColor), b = Color.blue(baseColor);
+        if (active) {
+            // Brighten toward white so the active state is obvious at a glance.
+            r = r + (255 - r) * 42 / 100;
+            gr = gr + (255 - gr) * 42 / 100;
+            b = b + (255 - b) * 42 / 100;
+            g.setColor(Color.rgb(r, gr, b));
+            g.setStroke(dp(3), Color.WHITE);
+        } else {
+            g.setColor(baseColor);
+        }
+        g.setCornerRadius(dp(14));
+        return g;
+    }
+
+    private boolean isTileActive(String id) {
+        Map<String, Object> rt = lastRt;
+        if (rt == null) return false;
+        switch (id) {
+            case "lock":
+                return "잠김".equals(lockText(rt));
+            case "unlock":
+                return "열림".equals(lockText(rt));
+            case "closelock":
+                return "잠김".equals(lockText(rt));
+            case "air_on":
+                return BydApi.lng(rt.get("airRunState")) == 1;
+            case "air_off":
+                return BydApi.lng(rt.get("airRunState")) == 2;
+            case "seat_driver":
+                return seatIsOn(rt, "mainSeatHeatState", "mainSeatVentilationState");
+            case "seat_pass":
+                return seatIsOn(rt, "copilotSeatHeatState", "copilotSeatVentilationState");
+            case "wheel":
+                return isWheelOn(rt);
+            default:
+                return false;
+        }
+    }
+
+    private static boolean seatIsOn(Map<String, Object> rt, String heatKey, String ventKey) {
+        if (rt == null) return false;
+        long h = BydApi.lng(rt.get(heatKey));
+        long v = BydApi.lng(rt.get(ventKey));
+        return h == 3 || h == 2 || v == 3 || v == 2;
+    }
+
+    /** Repaint tile backgrounds for active/pressed state; beeps briefly when the active set changes. */
+    private void updateTileVisualStates(boolean allowSound) {
+        if (tileDefs == null) return;
+        java.util.Set<String> nowActive = new java.util.HashSet<>();
+        for (Map.Entry<String, TileDef> e : tileDefs.entrySet()) {
+            String id = e.getKey();
+            boolean active = isTileActive(id) || pressedTileIds.contains(id);
+            if (active) nowActive.add(id);
+            List<View> vs = tileViewsRefs.get(id);
+            if (vs == null) continue;
+            for (View v : vs) v.setBackground(tileBackground(e.getValue().bg, active));
+        }
+        boolean changed = allowSound && !lastActiveTiles.isEmpty() && !nowActive.equals(lastActiveTiles);
+        lastActiveTiles.clear();
+        lastActiveTiles.addAll(nowActive);
+        if (changed) playUiTone(ToneGenerator.TONE_PROP_ACK, 60);
     }
 
     private View makeEmptyTile(final int idx) {
@@ -1240,6 +1354,7 @@ public class MainActivity extends Activity {
 
     private void updateTempLabel() {
         tempView.setText("공조 온도 " + targetTemp + "°C · " + durLabel(Prefs.climateDuration(this)));
+        setTileLabel("air_on", "공조 켜기\n" + targetTemp + "°C");
     }
 
     private Map<String, Object> climateParams() {
@@ -2079,6 +2194,7 @@ public class MainActivity extends Activity {
                 if (api != a || demo) return;
                 applyStatus(rt);
                 updateSeatButtons();
+                updateTileVisualStates(true);
             });
         } catch (BydApi.ApiException e) {
             final String msg = "상태 확인 실패: " + describe(e);
