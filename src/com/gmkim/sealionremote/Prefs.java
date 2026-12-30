@@ -424,9 +424,6 @@ final class Prefs {
     static boolean proxAutoAirOff(Context c) { return sp(c).getBoolean(KEY_PROX_AIR_OFF, false); }
     static void setProxAutoAirOff(Context c, boolean on) { sp(c).edit().putBoolean(KEY_PROX_AIR_OFF, on).apply(); }
 
-    static boolean proxAutoWheelOn(Context c) { return sp(c).getBoolean("prox_auto_wheel_on", false); }
-    static void setProxAutoWheelOn(Context c, boolean on) { sp(c).edit().putBoolean("prox_auto_wheel_on", on).apply(); }
-
     /** Dry run: notify what proximity would do, without sending any car command. */
     static boolean proxDryRun(Context c) { return sp(c).getBoolean(KEY_PROX_DRY, false); }
     static void setProxDryRun(Context c, boolean on) { sp(c).edit().putBoolean(KEY_PROX_DRY, on).apply(); }

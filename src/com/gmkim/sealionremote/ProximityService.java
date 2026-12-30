@@ -325,41 +325,6 @@ public class ProximityService extends Service {
     }
 
 
-    private static int seatCmdValue(Object state) {
-        long v = BydApi.lng(state);
-        if (v == 3) return 1;
-        if (v == 2) return 2;
-        if (v == 1) return 3;
-        return 0;
-    }
-
-    /** Full VENTILATIONHEATING payload: turns on steering wheel heat while keeping current seat heat/vent. */
-    private Map<String, Object> steeringWheelParams() throws Exception {
-        ensureSession();
-        Map<String, Object> rt = null;
-        try {
-            rt = api.realtime(vin, energyType);
-        } catch (Exception ignored) {
-        }
-        Map<String, Object> p = new LinkedHashMap<>();
-        p.put("chairType", "5");
-        p.put("remoteMode", 1);
-        p.put("mainHeat", seatCmdValue(rt == null ? null : rt.get("mainSeatHeatState")));
-        p.put("mainVentilation", seatCmdValue(rt == null ? null : rt.get("mainSeatVentilationState")));
-        p.put("copilotHeat", seatCmdValue(rt == null ? null : rt.get("copilotSeatHeatState")));
-        p.put("copilotVentilation", seatCmdValue(rt == null ? null : rt.get("copilotSeatVentilationState")));
-        p.put("lrSeatHeatState", seatCmdValue(rt == null ? null : rt.get("lrSeatHeatState")));
-        p.put("lrSeatVentilationState", seatCmdValue(rt == null ? null : rt.get("lrSeatVentilationState")));
-        p.put("lrThirdHeatState", 0);
-        p.put("lrThirdVentilationState", 0);
-        p.put("rrSeatHeatState", seatCmdValue(rt == null ? null : rt.get("rrSeatHeatState")));
-        p.put("rrSeatVentilationState", seatCmdValue(rt == null ? null : rt.get("rrSeatVentilationState")));
-        p.put("rrThirdHeatState", 0);
-        p.put("rrThirdVentilationState", 0);
-        p.put("steeringWheelHeatState", 1);
-        return p;
-    }
-
     /**
      * Send one command. There is deliberately no automatic re-send here: a
      * session error raised while polling must not duplicate a command that may
@@ -694,8 +659,7 @@ public class ProximityService extends Service {
             long now = System.currentTimeMillis();
             String t = timeStr(now);
             String what = approaching
-                    ? ("접근 감지 — 실제라면 문 잠금 해제" + (Prefs.proxAutoAirOn(this) ? " + 공조 켜기" : "")
-                    + (Prefs.proxAutoWheelOn(this) ? " + 핸들 열선 켜기" : ""))
+                    ? ("접근 감지 — 실제라면 문 잠금 해제" + (Prefs.proxAutoAirOn(this) ? " + 공조 켜기" : ""))
                     : ((lostSignal ? "신호 소실" : "이탈 감지") + " — 실제라면 문 잠금"
                     + (Prefs.proxAutoAirOff(this) ? " + 공조 끄기" : ""));
             notifyAlert("근접 시험 (알림만)", what + " (" + t + ") · 차량 조작 안 함");
@@ -722,14 +686,6 @@ public class ProximityService extends Service {
                     try {
                         command("OPENAIR", climateParams());
                     } catch (Exception ignored) {
-                    }
-                }
-                if (Prefs.proxAutoWheelOn(this) && stillValid(gen, eventDry, eventAtMs)) {
-                    try {
-                        command("VENTILATIONHEATING", steeringWheelParams());
-                        Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접 자동 핸들 열선 켜기 완료");
-                    } catch (Exception ignored) {
-                        Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접 자동 핸들 열선 켜기 실패");
                     }
                 }
                 Prefs.setLastUnlock(this, now);

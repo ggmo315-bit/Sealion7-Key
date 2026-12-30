@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
     private TextView statLockVal, statBattVal, statRangeVal, statTempVal;
     private ImageView statLockIcon;
     private Button lockWinBtn, lockTrunkBtn, lowBattBtn;
-    private Button proxBtn, proxDryBtn, deviceBtn, openRssiBtn, lockRssiBtn, graceBtn, confirmBtn2, snoozeBtn, airOnBtn, airOffBtn, proxWheelBtn;
+    private Button proxBtn, proxDryBtn, deviceBtn, openRssiBtn, lockRssiBtn, graceBtn, confirmBtn2, snoozeBtn, airOnBtn, airOffBtn;
     private Button bgBtn, alertsBtn, cmdBtn, soundBtn, volumeBtn;
     private Button bgIndicator, battOptBtn, lostBtn, simpleBtn, updateBtn;
     private volatile boolean updating = false;
@@ -1285,12 +1285,6 @@ public class MainActivity extends Activity {
         });
         addToPage(pageProx, "접근 시 공조 켜기", airOnBtn);
 
-        proxWheelBtn = smallButton("", v -> {
-            Prefs.setProxAutoWheelOn(this, !Prefs.proxAutoWheelOn(this));
-            updateSettingLabels();
-        });
-        addToPage(pageProx, "접근 시 핸들 열선 켜기", proxWheelBtn);
-
         airOffBtn = smallButton("", v -> {
             Prefs.setProxAutoAirOff(this, !Prefs.proxAutoAirOff(this));
             updateSettingLabels();
@@ -1503,7 +1497,6 @@ public class MainActivity extends Activity {
         }
         airOnBtn.setText(Prefs.proxAutoAirOn(this) ? "켜짐" : "꺼짐");
         airOffBtn.setText(Prefs.proxAutoAirOff(this) ? "켜짐" : "꺼짐");
-        if (proxWheelBtn != null) proxWheelBtn.setText(Prefs.proxAutoWheelOn(this) ? "켜짐" : "꺼짐");
         bgBtn.setText(Prefs.notifBg(this) ? "켜짐" : "꺼짐");
         alertsBtn.setText(Prefs.notifAlerts(this) ? "켜짐" : "꺼짐");
         cmdBtn.setText(Prefs.notifCmd(this) ? "켜짐" : "꺼짐");

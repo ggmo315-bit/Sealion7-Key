@@ -1,7 +1,7 @@
 {
-  "versionCode": 35,
-  "versionName": "0.9.17",
+  "versionCode": 36,
+  "versionName": "0.9.18",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "근접 자동 출차 시 핸들 열선 켜기 옵션 추가(핸들 열선은 차량상 on/off만 지원)"
+  "notes": "0.9.17 핸들 열선 자동 켜기 변경 취소(0.9.16 기능으로 복귀)"
 }
