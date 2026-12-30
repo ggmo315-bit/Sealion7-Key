@@ -1,9 +1,11 @@
 package com.gmkim.sealionremote;
 
-import android.app.Activity;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.os.ParcelFileDescriptor;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -33,6 +35,7 @@ final class Updater {
         int versionCode;
         String versionName;
         String apkUrl;
+        String apkSha;
     }
 
     private Updater() {
@@ -111,6 +114,7 @@ final class Updater {
         if (apk.isEmpty()) apk = "Sealion7-Key.apk";
         if (apk.startsWith("http://") || apk.startsWith("https://")) info.apkUrl = apk;
         else info.apkUrl = APK_URL_BASE + apk;
+        info.apkSha = BydApi.s(m.get("apkSha"));
         if (info.versionCode <= 0) throw new Exception("버전 정보에 versionCode가 없어요");
         return info;
     }
@@ -142,13 +146,110 @@ final class Updater {
 
     /** Download the APK into the cache directory. Returns the file; reports percent through listener. */
     static File download(Context c, Info info, ProgressListener listener) throws Exception {
-        String dl = info.apkUrl + (info.apkUrl.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis();
+        Exception last = null;
+        // 1) Immutable blob SHA: no raw.githubusercontent CDN cache, so a fresh release is really fresh.
+        if (info.apkSha != null && !info.apkSha.isEmpty()) {
+            try {
+                return downloadFromBlob(c, info, listener);
+            } catch (Exception e) {
+                last = e;
+            }
+        }
+        // 2) Raw URL directly, cache-busted, a couple of attempts.
+        String base = info.apkUrl;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                return downloadFromUrl(c, info, base + (base.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis(), listener);
+            } catch (Exception e) {
+                last = e;
+            }
+        }
+        // 3) github.com/raw alias, which follows a different cache path.
+        String name = "Sealion7-Key.apk";
+        int slash = base.lastIndexOf('/');
+        if (slash >= 0 && slash + 1 < base.length()) {
+            name = base.substring(slash + 1);
+            int q = name.indexOf('?');
+            if (q >= 0) name = name.substring(0, q);
+        }
+        try {
+            return downloadFromUrl(c, info,
+                    "https://github.com/" + REPO + "/raw/" + BRANCH + "/" + name + "?t=" + System.currentTimeMillis(),
+                    listener);
+        } catch (Exception e) {
+            last = e;
+        }
+        throw last != null ? last : new Exception("업데이트 파일을 받지 못했어요");
+    }
+
+    private static void validateApk(Context c, File f, Info info) throws Exception {
+        if (f.length() < 100000) throw new Exception("받은 파일이 APK가 아닌 것 같아요");
+        PackageInfo pi;
+        try {
+            pi = c.getPackageManager().getPackageArchiveInfo(f.getAbsolutePath(), 0);
+        } catch (Exception e) {
+            pi = null;
+        }
+        if (pi == null || pi.packageName == null || !c.getPackageName().equals(pi.packageName)) {
+            throw new Exception("받은 파일이 이 앱의 설치 파일이 아니에요");
+        }
+        if (info.versionCode > 0 && pi.versionCode < info.versionCode) {
+            throw new Exception("예전 버전 파일이 아직 남아 있어요. 잠시 후 다시 시도해 주세요");
+        }
+    }
+
+    private static File downloadFromBlob(Context c, Info info, ProgressListener listener) throws Exception {
+        String url = "https://api.github.com/repos/" + REPO + "/git/blobs/" + info.apkSha;
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        conn.setConnectTimeout(20000);
+        conn.setReadTimeout(60000);
+        conn.setRequestProperty("User-Agent", "SealionRemote");
+        conn.setRequestProperty("Accept", "application/vnd.github+json");
+        int status = conn.getResponseCode();
+        if (status != 200) {
+            conn.disconnect();
+            throw new Exception("APK 정보를 받지 못했어요 (HTTP " + status + ")");
+        }
+        if (listener != null) listener.onProgress(5);
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (InputStream is = conn.getInputStream()) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+        }
+        conn.disconnect();
+        Object parsed = Json.parse(new String(bos.toByteArray(), StandardCharsets.UTF_8));
+        if (!(parsed instanceof Map)) throw new Exception("APK 정보 형식이 올바르지 않아요");
+        String b64 = BydApi.s(((Map<?, ?>) parsed).get("content")).replace("\n", "").replace("\r", "");
+        byte[] apk = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+        if (listener != null) listener.onProgress(70);
+        File out = apkFile(c);
+        File tmp = new File(c.getCacheDir(), "update.apk.part");
+        try (FileOutputStream fos = new FileOutputStream(tmp)) {
+            fos.write(apk);
+        }
+        validateApk(c, tmp, info);
+        if (out.exists()) out.delete();
+        if (!tmp.renameTo(out)) {
+            tmp.delete();
+            throw new Exception("다운로드한 파일을 저장하지 못했어요");
+        }
+        if (listener != null) listener.onProgress(100);
+        return out;
+    }
+
+    private static File downloadFromUrl(Context c, Info info, String dl, ProgressListener listener) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(dl).openConnection();
         conn.setConnectTimeout(20000);
         conn.setReadTimeout(60000);
         conn.setInstanceFollowRedirects(true);
+        conn.setRequestProperty("User-Agent", "SealionRemote");
+        conn.setRequestProperty("Cache-Control", "no-cache");
         int status = conn.getResponseCode();
-        if (status != 200) throw new Exception("APK를 받지 못했어요 (HTTP " + status + ")");
+        if (status != 200) {
+            conn.disconnect();
+            throw new Exception("APK를 받지 못했어요 (HTTP " + status + ")");
+        }
         long total = conn.getContentLengthLong();
         File out = apkFile(c);
         File tmp = new File(c.getCacheDir(), "update.apk.part");
@@ -170,9 +271,17 @@ final class Updater {
             }
         }
         conn.disconnect();
+        try {
+            validateApk(c, tmp, info);
+        } catch (Exception e) {
+            tmp.delete();
+            throw e;
+        }
         if (out.exists()) out.delete();
-        if (!tmp.renameTo(out)) throw new Exception("다운로드한 파일을 저장하지 못했어요");
-        if (out.length() < 10000) throw new Exception("받은 파일이 APK가 아닌 것 같아요");
+        if (!tmp.renameTo(out)) {
+            tmp.delete();
+            throw new Exception("다운로드한 파일을 저장하지 못했어요");
+        }
         return out;
     }
 
@@ -184,6 +293,7 @@ final class Updater {
         Uri uri = Uri.parse("content://" + c.getPackageName() + ".apkprovider/update.apk");
         Intent i = new Intent(Intent.ACTION_VIEW);
         i.setDataAndType(uri, "application/vnd.android.package-archive");
+        i.setClipData(ClipData.newRawUri("apk", uri));
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
         return i;
     }

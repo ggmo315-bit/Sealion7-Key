@@ -1,7 +1,8 @@
 {
-  "versionCode": 45,
-  "versionName": "0.9.27",
+  "versionCode": 46,
+  "versionName": "0.9.28",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "현기 모드 상태 탭에서 충전/주차브레이크/ABS 표시 카드 제거"
+  "notes": "업데이트 다운로드 캐시 문제·설치 화면 오류 수정: 최신 APK를 커밋 고정 주소로 받고 파일 검증, 설치 URI 권한 보강",
+  "apkSha": "6e0197b9710b3c37ba015af2c064668186b73231"
 }
