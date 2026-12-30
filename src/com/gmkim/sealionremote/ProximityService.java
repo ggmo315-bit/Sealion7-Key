@@ -712,8 +712,10 @@ public class ProximityService extends Service {
         syncProxState();
         if (action == ProximityLogic.ACTION_UNLOCK) {
             lastUnlockAt = SystemClock.elapsedRealtime();
+            Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접: 접근 감지 " + rssi + " dBm");
             onProximity(true, System.currentTimeMillis(), false);
         } else if (action == ProximityLogic.ACTION_LOCK) {
+            Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접: 이탈 감지 " + rssi + " dBm");
             onProximity(false, System.currentTimeMillis(), false);
         }
         armWakeAlarm();
@@ -878,7 +880,9 @@ public class ProximityService extends Service {
                     }
                 }
                 Prefs.setLastUnlock(this, now);
-                Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 해제 완료");
+                Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 해제 완료 (감지 후 "
+                        + Math.max(0, (now - eventAtMs) / 1000) + "초, 전송 대기 "
+                        + Math.max(0, (startedAt - eventAtMs) / 1000) + "초)");
                 if (Prefs.notifCmd(this)) {
                     notifyAlert("근접 자동", "문 잠금 해제 (" + timeStr(now) + ")", R.raw.snd_unlock);
                 }

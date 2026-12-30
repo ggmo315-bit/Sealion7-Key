@@ -1,8 +1,8 @@
 {
-  "versionCode": 52,
-  "versionName": "0.9.34",
+  "versionCode": 53,
+  "versionName": "0.9.35",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "알림 버튼 이름 구분, 알림에 근접 자동화 상태 표시, 근접 자동화 시작 조건 보완",
-  "apkSha": "414301801884d4b0b86eb6f6bff330a3dfdcc9ea"
+  "notes": "근접 접근 감지를 빠르게, 감지·전송 시간 기록 추가",
+  "apkSha": "e11fb7e61bb9dfa2ea20b8749485c0f1cd43aad3"
 }
