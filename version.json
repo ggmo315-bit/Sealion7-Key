@@ -1,8 +1,8 @@
 {
-  "versionCode": 49,
-  "versionName": "0.9.31",
+  "versionCode": 50,
+  "versionName": "0.9.32",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "업데이트 후 상태 알림 재시작 강화: 포그라운드 서비스 알람 + 안내 알림",
-  "apkSha": "960a7d94921ffc73f22976f778efc3a12f780f3f"
+  "notes": "안전·안정성 버그 수정. 서명 키가 바뀌어 v0.9.31 이하는 앱 삭제 후 재설치가 필요합니다",
+  "apkSha": "4419376600f1c527d12f923a8f13318a972afb23"
 }
