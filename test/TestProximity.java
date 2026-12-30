@@ -130,6 +130,29 @@ public class TestProximity {
         check(l6.onRssi(-85, t, OPEN, LOCK, CONFIRM, GRACE, false) == ProximityLogic.ACTION_NONE,
                 "weak signal after silence does not unlock");
 
+        // 10) after a restart inside radio range (never silent, never weak): a signal
+        //     that stays below the open threshold arms it, a strong one does not
+        ProximityLogic l7 = new ProximityLogic();
+        t = 40000;
+        l7.onScanStart(t);
+        r = ProximityLogic.ACTION_NONE;
+        for (int i = 0; i < 50; i++) r |= l7.onRssi(-82, t += 300, OPEN, LOCK, CONFIRM, GRACE, false);
+        check(r == ProximityLogic.ACTION_NONE && l7.state() == ProximityLogic.STATE_UNKNOWN,
+                "unknown + mid signal for 15 s: still unknown, nothing sent");
+        for (int i = 0; i < 20; i++) r |= l7.onRssi(-82, t += 300, OPEN, LOCK, CONFIRM, GRACE, false);
+        check(r == ProximityLogic.ACTION_NONE && l7.state() == ProximityLogic.STATE_FAR,
+                "unknown + mid signal for 20 s: armed without sending a lock");
+        tt[0] = t;
+        check(strong(l7, tt, OPEN, LOCK, CONFIRM, GRACE, false) == ProximityLogic.ACTION_UNLOCK,
+                "approach after mid-signal arming unlocks");
+        ProximityLogic l8 = new ProximityLogic();
+        t = 50000;
+        l8.onScanStart(t);
+        r = ProximityLogic.ACTION_NONE;
+        for (int i = 0; i < 200; i++) r |= l8.onRssi(-65, t += 300, OPEN, LOCK, CONFIRM, GRACE, false);
+        check(r == ProximityLogic.ACTION_NONE && l8.state() == ProximityLogic.STATE_UNKNOWN,
+                "restart next to the car: a minute of strong signal never arms or unlocks");
+
         // 9) random walks with noisy signal and silences: the safety rules always hold
         java.util.Random rnd = new java.util.Random(7);
         int unlocks = 0, locks = 0;
