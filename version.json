@@ -1,8 +1,8 @@
 {
-  "versionCode": 54,
-  "versionName": "0.9.36",
+  "versionCode": 55,
+  "versionName": "0.9.37",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "앱을 열 때 신호 없는 근접 스캔을 다시 시작",
-  "apkSha": "e0e04e61667d0d6fff764d9a85ddfecdbf003ac5"
+  "notes": "알림 버튼에 잠금·공조 상태를 색으로 표시",
+  "apkSha": "2f4bc5d9ba359d5e189957ac060d081f65fb867d"
 }
