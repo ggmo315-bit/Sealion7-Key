@@ -43,6 +43,11 @@ public class ProximityService extends Service {
     public static final String ACTION_CLEAR_ALERTS = "clear_alerts";
     /** Alarm wake-up so the signal-loss check also runs while the phone sleeps. */
     public static final String ACTION_WATCHDOG = "watchdog";
+    /** Set when the start comes from the visible app (not boot/update/alarm). */
+    public static final String EXTRA_FROM_APP = "from_app";
+    private static final long SILENT_SCAN_RESTART_MS = 30000L;
+    /** elapsedRealtime when the current scan was started (BLE thread only). */
+    private long scanStartedAt = 0;
 
     /** True while the foreground service is running (shown in the app UI). */
     public static volatile boolean running = false;
@@ -197,8 +202,13 @@ public class ProximityService extends Service {
         }
         netH.removeCallbacks(statusTick);
         netH.post(statusTick);
-        if (bleH != null) bleH.post(this::refreshBle);
-        else refreshBle();
+        final boolean fromApp = intent != null && intent.getBooleanExtra(EXTRA_FROM_APP, false);
+        if (bleH != null) {
+            bleH.post(() -> {
+                if (fromApp) restartSilentScan();
+                refreshBle();
+            });
+        } else refreshBle();
         return START_STICKY;
     }
 
@@ -538,6 +548,26 @@ public class ProximityService extends Service {
         startBle();
     }
 
+    /**
+     * A scan started in the background (boot, app update) can stay silent because
+     * Android gives it no results. When the app is opened and the running scan has
+     * heard nothing, start it again from the foreground instead of trusting it.
+     */
+    private void restartSilentScan() {
+        if (!bleScanning || !Prefs.proxEnabled(this)) return;
+        long now = SystemClock.elapsedRealtime();
+        if (now - scanStartedAt < SILENT_SCAN_RESTART_MS) return;
+        if (lastRssiAtMs > 0 && System.currentTimeMillis() - lastRssiAtMs < SILENT_SCAN_RESTART_MS) return;
+        if (logic.state() == ProximityLogic.STATE_NEAR) return;
+        boolean wasFar = logic.state() == ProximityLogic.STATE_FAR;
+        stopBle();
+        refreshBle();
+        if (bleScanning) {
+            if (wasFar) logic.keepFarAfterRestart();
+            Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접: 신호 없는 스캔을 다시 시작");
+        }
+    }
+
     private void startBle() {
         String addr = Prefs.proxDeviceAddr(this);
         if (addr == null || addr.isEmpty()) {
@@ -608,6 +638,7 @@ public class ProximityService extends Service {
             proxState = "스캔 중 (차 신호 없음)";
             refreshStatusNotification();
             logic.onScanStart(SystemClock.elapsedRealtime());
+            scanStartedAt = SystemClock.elapsedRealtime();
             Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접: 스캔 시작 (" + wantAddr + ")");
         } catch (Exception e) {
             bleScanning = false;

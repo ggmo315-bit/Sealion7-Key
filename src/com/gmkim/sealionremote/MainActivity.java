@@ -3196,6 +3196,7 @@ public class MainActivity extends Activity {
         if (want) {
             Intent i = new Intent(this, ProximityService.class);
             i.setAction(ProximityService.ACTION_START);
+            i.putExtra(ProximityService.EXTRA_FROM_APP, true);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
             else startService(i);
         } else {
