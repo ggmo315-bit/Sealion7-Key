@@ -1,5 +1,7 @@
 package com.gmkim.sealionremote;
 
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -16,8 +18,10 @@ import android.content.IntentFilter;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
+import android.os.PowerManager;
 import android.os.SystemClock;
 
+import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -37,6 +41,8 @@ public class ProximityService extends Service {
     public static final String ACTION_START = "start";
     public static final String ACTION_STOP = "stop";
     public static final String ACTION_CLEAR_ALERTS = "clear_alerts";
+    /** Alarm wake-up so the signal-loss check also runs while the phone sleeps. */
+    public static final String ACTION_WATCHDOG = "watchdog";
 
     /** True while the foreground service is running (shown in the app UI). */
     public static volatile boolean running = false;
@@ -65,6 +71,14 @@ public class ProximityService extends Service {
     /** Locks may wait longer behind a slow request: dropping one leaves the car open. */
     private static final long LOCK_MAX_AGE_MS = 120000L;
     private static final long WATCHDOG_INTERVAL_MS = 5000L;
+    /** A lock that could not be sent (no network) is tried again: locking twice is harmless. */
+    private static final int LOCK_RETRIES = 2;
+    private static final long LOCK_RETRY_DELAY_MS = 8000L;
+    private static final long WAKE_FOR_ACTION_MS = LOCK_MAX_AGE_MS + 90000L;
+
+    private PowerManager.WakeLock wakeLock;
+    /** elapsedRealtime of the pending wake alarm (BLE thread only). */
+    private long wakeAlarmAt = 0;
 
     private HandlerThread bleThread, netThread;
     private Handler bleH, netH;
@@ -118,6 +132,14 @@ public class ProximityService extends Service {
         netThread.start();
         netH = new Handler(netThread.getLooper());
         try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null) {
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sealionremote:proximity");
+                wakeLock.setReferenceCounted(false);
+            }
+        } catch (Exception ignored) {
+        }
+        try {
             IntentFilter f = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
             registerReceiver(btReceiver, f);
             btReceiverRegistered = true;
@@ -139,6 +161,15 @@ public class ProximityService extends Service {
             alertCount = 0;
             lastAlertText = "";
             refreshStatusNotification();
+            return START_STICKY;
+        }
+        if (ACTION_WATCHDOG.equals(action) && running && bleH != null) {
+            // Handler timers stop in deep sleep, so the alarm runs the check instead.
+            holdAwake(10000L);
+            bleH.post(() -> {
+                wakeAlarmAt = 0;
+                watchdogCheck();
+            });
             return START_STICKY;
         }
         boolean stopAction = ACTION_STOP.equals(action);
@@ -181,6 +212,7 @@ public class ProximityService extends Service {
         actionGen.incrementAndGet();
         cancelPendingAction();
         stopBle();
+        releaseAwake();
         if (btReceiverRegistered) {
             try {
                 unregisterReceiver(btReceiver);
@@ -579,7 +611,56 @@ public class ProximityService extends Service {
         refreshBle();
     }
 
+    private void holdAwake(long ms) {
+        try {
+            if (wakeLock != null) wakeLock.acquire(ms);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void releaseAwake() {
+        try {
+            if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private PendingIntent watchdogIntent() {
+        Intent i = new Intent(this, ProximityService.class);
+        i.setAction(ACTION_WATCHDOG);
+        return PendingIntent.getForegroundService(this, 7003, i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /**
+     * While near the car, keep one wake-up alarm pending so a vanished signal is
+     * noticed (and the car locked) even when the phone is asleep in a pocket.
+     */
+    private void armWakeAlarm() {
+        if (!bleScanning || logic.state() != ProximityLogic.STATE_NEAR) return;
+        long now = SystemClock.elapsedRealtime();
+        if (wakeAlarmAt > now) return;
+        long at = now + Prefs.proxLostSec(this) * 1000L + 2000L;
+        try {
+            AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+            if (am == null) return;
+            am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, watchdogIntent());
+            wakeAlarmAt = at;
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void cancelWakeAlarm() {
+        wakeAlarmAt = 0;
+        try {
+            AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+            if (am != null) am.cancel(watchdogIntent());
+        } catch (Exception ignored) {
+        }
+    }
+
     private void stopBle() {
+        cancelWakeAlarm();
         if (!bleScanning) {
             logic.onScanStopped();
             if (proxState.startsWith("스캔")) proxState = "스캔 중지";
@@ -622,6 +703,7 @@ public class ProximityService extends Service {
         } else if (action == ProximityLogic.ACTION_LOCK) {
             onProximity(false, System.currentTimeMillis(), false);
         }
+        armWakeAlarm();
     }
 
     private final Runnable watchdog = new Runnable() {
@@ -629,32 +711,38 @@ public class ProximityService extends Service {
         public void run() {
             Handler h = bleH;
             if (h == null) return;
-            try {
-                if (bleScanning && Prefs.proxEnabled(ProximityService.this)) {
-                    BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
-                    BluetoothAdapter ad = bm == null ? null : bm.getAdapter();
-                    boolean btOn = ad != null && ad.isEnabled();
-                    if (!btOn) {
-                        // Bluetooth off / scan not reliable: never treat as leaving.
-                        logic.resetToUnknown();
-                    } else {
-                        int action = logic.onWatchdog(SystemClock.elapsedRealtime(),
-                                Prefs.proxLostSec(ProximityService.this) * 1000L,
-                                Prefs.proxGraceSec(ProximityService.this) * 1000L,
-                                Prefs.proxSnoozeUntil(ProximityService.this) > System.currentTimeMillis());
-                        if (action == ProximityLogic.ACTION_LOCK) {
-                            onProximity(false, System.currentTimeMillis(), true);
-                        } else if (action == ProximityLogic.ACTION_UNLOCK) {
-                            lastUnlockAt = SystemClock.elapsedRealtime();
-                            onProximity(true, System.currentTimeMillis(), false);
-                        }
-                    }
-                }
-            } catch (Exception ignored) {
-            }
+            watchdogCheck();
             h.postDelayed(this, WATCHDOG_INTERVAL_MS);
         }
     };
+
+    /** Signal-loss check (BLE thread): run by the 5 s timer and by the wake alarm. */
+    private void watchdogCheck() {
+        try {
+            if (bleScanning && Prefs.proxEnabled(ProximityService.this)) {
+                BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+                BluetoothAdapter ad = bm == null ? null : bm.getAdapter();
+                boolean btOn = ad != null && ad.isEnabled();
+                if (!btOn) {
+                    // Bluetooth off / scan not reliable: never treat as leaving.
+                    logic.resetToUnknown();
+                } else {
+                    int action = logic.onWatchdog(SystemClock.elapsedRealtime(),
+                            Prefs.proxLostSec(ProximityService.this) * 1000L,
+                            Prefs.proxGraceSec(ProximityService.this) * 1000L,
+                            Prefs.proxSnoozeUntil(ProximityService.this) > System.currentTimeMillis());
+                    if (action == ProximityLogic.ACTION_LOCK) {
+                        onProximity(false, System.currentTimeMillis(), true);
+                    } else if (action == ProximityLogic.ACTION_UNLOCK) {
+                        lastUnlockAt = SystemClock.elapsedRealtime();
+                        onProximity(true, System.currentTimeMillis(), false);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        armWakeAlarm();
+    }
 
     private void cancelPendingAction() {
         Runnable r = pendingProx;
@@ -669,9 +757,18 @@ public class ProximityService extends Service {
         final int gen = actionGen.get();
         final boolean dry = Prefs.proxDryRun(this);
         cancelPendingAction();
-        Runnable r = () -> doProximityAction(approaching, gen, dry, eventAtMs, lostSignal);
-        pendingProx = r;
-        h.post(r);
+        // Keep the CPU awake until the command has been sent and its result read.
+        holdAwake(WAKE_FOR_ACTION_MS);
+        final Runnable[] self = new Runnable[1];
+        self[0] = () -> {
+            try {
+                doProximityAction(approaching, gen, dry, eventAtMs, lostSignal, self[0]);
+            } finally {
+                if (pendingProx == self[0]) releaseAwake();
+            }
+        };
+        pendingProx = self[0];
+        h.post(self[0]);
     }
 
     /** Re-check right before sending that this event still matches the current settings. */
@@ -683,8 +780,28 @@ public class ProximityService extends Service {
         return true;
     }
 
+    /** LOCKDOOR, tried again when it could not be sent at all (no network while walking away). */
+    private BydApi.CommandResult sendLock(int gen, boolean eventDry, long eventAtMs, Runnable self)
+            throws Exception {
+        for (int attempt = 0; ; attempt++) {
+            try {
+                return command("LOCKDOOR", null);
+            } catch (IOException e) {
+                if (attempt >= LOCK_RETRIES) throw e;
+                Thread.sleep(LOCK_RETRY_DELAY_MS);
+                long now = System.currentTimeMillis();
+                // Give up when the settings changed, a newer event (e.g. coming back)
+                // is waiting, auto-lock was paused, or the event is too old.
+                if (!stillValid(gen, eventDry) || pendingProx != self
+                        || Prefs.proxSnoozeUntil(this) > now
+                        || now - eventAtMs > LOCK_MAX_AGE_MS) throw e;
+                Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 재시도 (연결 실패)");
+            }
+        }
+    }
+
     private void doProximityAction(boolean approaching, int gen, boolean eventDry,
-                                   long eventAtMs, boolean lostSignal) {
+                                   long eventAtMs, boolean lostSignal, Runnable self) {
         if (!stillValid(gen, eventDry)) return;
         long startedAt = System.currentTimeMillis();
         if (startedAt - eventAtMs > (approaching ? UNLOCK_MAX_AGE_MS : LOCK_MAX_AGE_MS)) {
@@ -693,6 +810,9 @@ public class ProximityService extends Service {
             if (!approaching) {
                 notifyAlert("근접 자동 잠금을 보내지 못했어요",
                         "이전 요청이 오래 걸렸어요. 차 문 잠금을 확인해 주세요.", R.raw.snd_fail);
+            } else {
+                notifyAlert("근접 자동 잠금 해제를 보내지 못했어요",
+                        "이전 요청이 오래 걸렸어요. 앱이나 알림의 버튼으로 직접 열어 주세요.", R.raw.snd_fail);
             }
             return;
         }
@@ -737,7 +857,7 @@ public class ProximityService extends Service {
                     notifyAlert("근접 자동", "문 잠금 해제 (" + timeStr(now) + ")", R.raw.snd_unlock);
                 }
             } else {
-                BydApi.CommandResult r = command("LOCKDOOR", null);
+                BydApi.CommandResult r = sendLock(gen, eventDry, eventAtMs, self);
                 long now = System.currentTimeMillis();
                 if (r.unknown) {
                     Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 결과 미확인"
@@ -773,10 +893,14 @@ public class ProximityService extends Service {
             }
         } catch (BydApi.ApiException e) {
             Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접 자동화 오류: " + e.code);
-            notifyAlert("근접 자동화 오류", e.code + " " + e.getMessage());
+            notifyAlert(approaching ? "근접 자동 잠금 해제 오류" : "근접 자동 잠금을 보내지 못했어요",
+                    BydApi.describeError(e) + (approaching ? "" : " — 차 문 잠금을 확인해 주세요."), R.raw.snd_fail);
         } catch (Exception e) {
-            notifyAlert("근접 자동화 오류",
-                    e.getMessage() == null ? "알 수 없는 오류" : e.getMessage());
+            String why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접 자동 "
+                    + (approaching ? "잠금 해제" : "잠금") + " 전송 실패: " + why);
+            notifyAlert(approaching ? "근접 자동 잠금 해제를 보내지 못했어요" : "근접 자동 잠금을 보내지 못했어요",
+                    why + (approaching ? "" : " — 차 문 잠금을 확인해 주세요."), R.raw.snd_fail);
         }
     }
 }

@@ -13,6 +13,7 @@ import android.media.ToneGenerator;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
+import android.widget.RemoteViews;
 
 /** Notification channels and builders (status foreground notification + alerts). */
 final class Notifier {
@@ -167,12 +168,25 @@ final class Notifier {
         return PendingIntent.getActivity(c, 0, i, flags);
     }
 
+    /** Expanded status notification: the status text plus five one-tap command buttons. */
+    private static RemoteViews statusButtons(Context c, String text) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.notif_status);
+        v.setTextViewText(R.id.notif_text, text);
+        v.setOnClickPendingIntent(R.id.nb_depart, BaseActionWidgetProvider.notifClick(c, WidgetDepart.class));
+        v.setOnClickPendingIntent(R.id.nb_unlock, BaseActionWidgetProvider.notifClick(c, WidgetUnlock.class));
+        v.setOnClickPendingIntent(R.id.nb_lock, BaseActionWidgetProvider.notifClick(c, WidgetLock.class));
+        v.setOnClickPendingIntent(R.id.nb_air_on, BaseActionWidgetProvider.notifClick(c, WidgetAirOn.class));
+        v.setOnClickPendingIntent(R.id.nb_air_off, BaseActionWidgetProvider.notifClick(c, WidgetAirOff.class));
+        return v;
+    }
+
     static Notification buildStatus(Context c, String text, boolean showClear) {
         Notification.Builder b = new Notification.Builder(c, CH_STATUS)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
                 .setContentTitle("씨라이언7 리모컨")
                 .setContentText(text)
-                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setStyle(new Notification.DecoratedCustomViewStyle())
+                .setCustomBigContentView(statusButtons(c, text))
                 .setContentIntent(openApp(c))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true);

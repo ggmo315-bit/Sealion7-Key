@@ -130,6 +130,50 @@ public class TestProximity {
         check(l6.onRssi(-85, t, OPEN, LOCK, CONFIRM, GRACE, false) == ProximityLogic.ACTION_NONE,
                 "weak signal after silence does not unlock");
 
+        // 9) random walks with noisy signal and silences: the safety rules always hold
+        java.util.Random rnd = new java.util.Random(7);
+        int unlocks = 0, locks = 0;
+        for (int run = 0; run < 300; run++) {
+            ProximityLogic m = new ProximityLogic();
+            long now = 1000 + run;
+            m.onScanStart(now);
+            long lastLock = -1, lastUnlock = -1;
+            boolean wasFar = false;
+            double dist = rnd.nextDouble() * 40;
+            for (int step = 0; step < 2000; step++) {
+                now += 100 + rnd.nextInt(900);
+                dist = Math.max(0.5, Math.min(60, dist + (rnd.nextDouble() - 0.5) * 6));
+                boolean snooze = rnd.nextInt(50) == 0;
+                int before = m.state();
+                int act;
+                boolean heard = dist < 35 && rnd.nextInt(4) != 0;
+                if (heard) {
+                    int rssi = (int) Math.round(-55 - 22 * Math.log10(dist) + rnd.nextGaussian() * 5);
+                    act = m.onRssi(rssi, now, OPEN, LOCK, CONFIRM, GRACE, snooze);
+                } else {
+                    act = m.onWatchdog(now, LOST, GRACE, snooze);
+                }
+                if (before == ProximityLogic.STATE_FAR) wasFar = true;
+                if (act == ProximityLogic.ACTION_UNLOCK) {
+                    unlocks++;
+                    if (before != ProximityLogic.STATE_FAR || !wasFar)
+                        throw new AssertionError("FAIL: unlock without a confirmed far state");
+                    if (!heard) throw new AssertionError("FAIL: unlock without a signal");
+                    if (lastLock >= 0 && now - lastLock < ProximityLogic.UNLOCK_COOLDOWN_MS)
+                        throw new AssertionError("FAIL: unlock inside the cooldown");
+                    lastUnlock = now;
+                } else if (act == ProximityLogic.ACTION_LOCK) {
+                    locks++;
+                    if (snooze) throw new AssertionError("FAIL: lock while snoozed");
+                    if (before == ProximityLogic.STATE_FAR) throw new AssertionError("FAIL: lock repeated while far");
+                    if (lastUnlock >= 0 && now - lastUnlock < GRACE)
+                        throw new AssertionError("FAIL: lock inside the grace time");
+                    lastLock = now;
+                }
+            }
+        }
+        check(unlocks > 100 && locks > 100, "random walks keep every safety rule (" + unlocks + " unlocks, " + locks + " locks)");
+
         System.out.println("ALL PROXIMITY OK");
     }
 }

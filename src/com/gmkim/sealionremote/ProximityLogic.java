@@ -10,6 +10,9 @@ package com.gmkim.sealionremote;
  *   unknown just arms the "far" state. Bluetooth being off is handled by the caller
  *   resetting to unknown, never as a departure.
  * - A short cooldown after an automatic lock prevents lock/unlock flapping.
+ *
+ * Methods are synchronized: the service resets it from the main thread while BLE
+ * results arrive on the scan thread.
  */
 final class ProximityLogic {
 
@@ -31,29 +34,29 @@ final class ProximityLogic {
     private long lastUnlockAt = 0;
     private long lastLockAt = 0;
 
-    int state() {
+    synchronized int state() {
         return state;
     }
 
-    void resetToUnknown() {
+    synchronized void resetToUnknown() {
         state = STATE_UNKNOWN;
         smoothed = Float.NaN;
         farSince = 0;
     }
 
     /** Called when a scan starts: unknown again, silence counts from now. */
-    void onScanStart(long now) {
+    synchronized void onScanStart(long now) {
         resetToUnknown();
         lastScanAt = now;
     }
 
-    void onScanStopped() {
+    synchronized void onScanStopped() {
         resetToUnknown();
         lastScanAt = 0;
     }
 
     /** Feed one BLE advertisement RSSI. Returns ACTION_*. */
-    int onRssi(int rssi, long now, int openTh, int lockTh, long confirmMs, long graceMs, boolean snooze) {
+    synchronized int onRssi(int rssi, long now, int openTh, int lockTh, long confirmMs, long graceMs, boolean snooze) {
         lastScanAt = now;
         smoothed = Float.isNaN(smoothed) ? rssi : ALPHA * rssi + (1 - ALPHA) * smoothed;
         if (smoothed >= openTh) {
@@ -94,7 +97,7 @@ final class ProximityLogic {
      * Periodic check for signal loss (no BLE advertisement for lostMs).
      * Caller must not call this while Bluetooth is off or scanning failed.
      */
-    int onWatchdog(long now, long lostMs, long graceMs, boolean snooze) {
+    synchronized int onWatchdog(long now, long lostMs, long graceMs, boolean snooze) {
         if (lostMs <= 0 || lastScanAt == 0) return ACTION_NONE;
         if (now - lastScanAt < lostMs) return ACTION_NONE;
         // Forget the old average: otherwise the first weak packet after a long silence
