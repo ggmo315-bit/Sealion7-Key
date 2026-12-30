@@ -2429,32 +2429,63 @@ public class MainActivity extends Activity {
     }
 
     private void refreshStatusNow() {
+        refreshStatusNowRetry(0);
+    }
+
+    private void refreshStatusNowRetry(int attempt) {
         BydApi a = api;
         if (a == null || demo) return;
+        Map<String, Object> rt;
         try {
             ensureTables();
-            Map<String, Object> rt = a.realtime(vin, energyType);
-            if (api != a || demo) return;
-            lastRt = rt;
-            post(() -> {
-                if (api != a || demo) return;
-                applyStatus(rt);
-                updateSeatButtons();
-                updateTileVisualStates(true);
-            });
-        } catch (BydApi.ApiException e) {
-            final String msg = "상태 확인 실패: " + describe(e);
-            post(() -> {
-                if (api != a) return;
-                markStatusUnknown(msg);
-            });
+            rt = a.realtime(vin, energyType);
         } catch (Exception e) {
-            final String msg = "상태 확인 오류: " + e.getMessage();
-            post(() -> {
-                if (api != a) return;
-                markStatusUnknown(msg);
-            });
+            if (attempt == 0 && api == a && !demo) {
+                // Same recovery as reopening the app: build a fresh session and retry the read once.
+                try {
+                    ensureTables();
+                    BydApi fresh = new BydApi(Prefs.email(this), Prefs.password(this).trim());
+                    Country.byKey(Prefs.country(this)).applyTo(fresh);
+                    fresh.login();
+                    List<Map<String, Object>> vs = fresh.getVehicles();
+                    if (!vs.isEmpty()) {
+                        Map<String, Object> chosen = chooseVehicle(vs);
+                        if (chosen == null) chosen = vs.get(0);
+                        if (api == a && !demo) {
+                            api = fresh;
+                            vin = BydApi.s(chosen.get("vin"));
+                            energyType = BydApi.normalizeEnergy(BydApi.s(chosen.get("energyType")));
+                            pinHash = Crypto.md5Hex(Prefs.pin(this));
+                            refreshStatusNowRetry(1);
+                            return;
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            if (e instanceof BydApi.ApiException) {
+                final String msg = "상태 확인 실패: " + describe((BydApi.ApiException) e);
+                post(() -> {
+                    if (api != a) return;
+                    markStatusUnknown(msg);
+                });
+            } else {
+                final String msg = "상태 확인 오류: " + e.getMessage();
+                post(() -> {
+                    if (api != a) return;
+                    markStatusUnknown(msg);
+                });
+            }
+            return;
         }
+        if (api != a || demo) return;
+        lastRt = rt;
+        post(() -> {
+            if (api != a || demo) return;
+            applyStatus(rt);
+            updateSeatButtons();
+            updateTileVisualStates(true);
+        });
     }
 
     /** Do not keep showing a stale "잠김" when the refresh failed. */

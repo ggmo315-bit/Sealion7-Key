@@ -1,7 +1,7 @@
 {
-  "versionCode": 37,
-  "versionName": "0.9.19",
+  "versionCode": 38,
+  "versionName": "0.9.20",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "백그라운드 상태 확인 실패 시 세션을 버리고 자동 재로그인해 한 번 더 확인"
+  "notes": "화면 상태 확인도 실패 시 세션 새로 로그인 후 다시 확인(충전 여부와 무관한 세션 문제)"
 }
