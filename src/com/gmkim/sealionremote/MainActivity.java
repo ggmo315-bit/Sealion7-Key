@@ -706,7 +706,7 @@ public class MainActivity extends Activity {
         if (hyTrunk != null) hyTrunk.setText(trunk == 0 ? "닫기" : (trunk == 1 ? "열림" : "미확인"));
 
         setDot(hyDotCharge, firstVal(rt, "chargingSystem", "chargeSystem"));
-        setDot(hyDotEpb, firstVal(rt, "epb", "epbState"));
+        setDotNormal(hyDotEpb, firstVal(rt, "epb", "epbState"), 1);
         setDot(hyDotAbs, firstVal(rt, "abs", "absWarning"));
 
         Object mil = firstVal(rt, "totalMileage", "totalMileageV2");
@@ -720,10 +720,8 @@ public class MainActivity extends Activity {
             }
         }
         if (hyMileage != null) hyMileage.setText(mileageText);
-        String c50 = fmtNum(firstVal(rt, "recent50kmEnergy", "recent50KmEnergy"));
-        if (hyCons50 != null) hyCons50.setText(c50.isEmpty() ? "—" : c50 + " kWh/100km");
-        String ct = fmtNum(firstVal(rt, "totalConsumption", "totalEnergy", "energyConsumption"));
-        if (hyConsTotal != null) hyConsTotal.setText(ct.isEmpty() ? "—" : ct + " kWh/100km");
+        if (hyCons50 != null) hyCons50.setText(consumptionText(firstVal(rt, "recent50kmEnergy", "recent50KmEnergy")));
+        if (hyConsTotal != null) hyConsTotal.setText(consumptionText(firstVal(rt, "totalConsumption", "totalEnergy", "energyConsumption")));
 
         long online = BydApi.lng(rt.get("onlineState"));
         if (hyOverall != null) hyOverall.setText(online == 1 ? "온라인" : (online == 0 ? "오프라인" : "미확인"));
@@ -732,6 +730,27 @@ public class MainActivity extends Activity {
         if (hyDrive != null) hyDrive.setText((!Double.isNaN(speed) && speed > 1) ? "주행 중" : "정차");
         long gear = BydApi.lng(rt.get("powerGear"));
         if (hyPower != null) hyPower.setText(gear == 3 ? "시동 켜짐" : (gear == 2 ? "시동 시작 중" : (gear == 1 ? "시동 꺼짐" : "미확인")));
+    }
+
+    /** "20.3kW·h/100km" or Chinese "19.9度/百公里" → "20.3 kWh/100km". */
+    private static String consumptionText(Object raw) {
+        String s = BydApi.s(raw).trim();
+        if (s.isEmpty() || s.equals("--") || s.equals("-")) return "—";
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(\\d+(?:\\.\\d+)?)").matcher(s);
+        if (m.find()) return m.group(1) + " kWh/100km";
+        return s;
+    }
+
+    /** Normal values up to maxNormal are shown green (e.g. EPB 0/1); higher is a warning. */
+    private void setDotNormal(TextView dot, Object value, long maxNormal) {
+        if (dot == null) return;
+        if (value == null) {
+            dot.setTextColor(0xFF58606C);
+            return;
+        }
+        long v = BydApi.lng(value);
+        dot.setTextColor((v >= 0 && v <= maxNormal) ? 0xFF4ADE80 : 0xFFFF6B6B);
     }
 
     private void setDot(TextView dot, Object value) {
@@ -911,18 +930,11 @@ public class MainActivity extends Activity {
                     hyundaiResultView.setPadding(0, dp(8), 0, dp(8));
                 }
                 if (hyundaiTab == 0) {
-                    if (bgIndicator != null) dashBox.addView(bgIndicator);
                     if (statsCard != null) {
                         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                         slp.topMargin = dp(10);
                         dashBox.addView(statsCard, slp);
-                    }
-                    if (tempRow != null) {
-                        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                        tlp.topMargin = dp(12);
-                        dashBox.addView(tempRow, tlp);
                     }
                     if (tileHintView != null) {
                         tileHintView.setText("빠른 제어 · 길게 눌러 편집");
@@ -934,8 +946,15 @@ public class MainActivity extends Activity {
                     dashBox.addView(tileGrid);
                     dashBox.addView(hyundaiResultView);
                 } else if (hyundaiTab == 1) {
+                    if (bgIndicator != null) dashBox.addView(bgIndicator);
+                    if (tempRow != null) {
+                        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        tlp.topMargin = dp(12);
+                        dashBox.addView(tempRow, tlp);
+                    }
                     TextView hint = text("전체 기능 · 설정할 수 있는 모든 기능", 12f, HY_MUTED);
-                    hint.setPadding(dp(2), dp(10), dp(2), dp(6));
+                    hint.setPadding(dp(2), dp(12), dp(2), dp(6));
                     dashBox.addView(hint);
                     if (hyundaiAllGrid == null) buildHyundaiAllGrid();
                     dashBox.addView(hyundaiAllGrid);

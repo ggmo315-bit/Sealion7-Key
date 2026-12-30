@@ -1,7 +1,7 @@
 {
-  "versionCode": 43,
-  "versionName": "0.9.25",
+  "versionCode": 44,
+  "versionName": "0.9.26",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "현기 모드 전환 시 화면 요소 중복 부착으로 종료되던 오류 수정"
+  "notes": "현기 모드: 홈의 백그라운드 표시·공조 온도를 제어 탭으로 이동, 전력소비량 한자/중복단위 수정"
 }
