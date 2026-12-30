@@ -1,7 +1,7 @@
 {
-  "versionCode": 26,
-  "versionName": "0.9.8",
+  "versionCode": 27,
+  "versionName": "0.9.9",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "설정에 소리 테스트 버튼 추가(무음/알림음 꺼짐 안내), 사운드 재생 수정 포함"
+  "notes": "설정에 소리 음량(10~100%, 기본 40%) 추가"
 }

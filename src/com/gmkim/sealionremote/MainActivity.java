@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
     private ImageView statLockIcon;
     private Button lockWinBtn, lockTrunkBtn, lowBattBtn;
     private Button proxBtn, proxDryBtn, deviceBtn, openRssiBtn, lockRssiBtn, graceBtn, confirmBtn2, snoozeBtn, airOnBtn, airOffBtn;
-    private Button bgBtn, alertsBtn, cmdBtn, soundBtn;
+    private Button bgBtn, alertsBtn, cmdBtn, soundBtn, volumeBtn;
     private Button bgIndicator, battOptBtn, lostBtn, simpleBtn, updateBtn;
     private volatile boolean updating = false;
     private Runnable pendingAfterPerms;
@@ -1272,6 +1272,19 @@ public class MainActivity extends Activity {
         });
         settingsBox.addView(settingRow("알림음", soundBtn));
 
+        volumeBtn = smallButton("", v -> {
+            int[] vals = {10, 20, 30, 40, 50, 60, 70, 80, 100};
+            int cur = Prefs.soundVolume(this);
+            int next = vals[0];
+            for (int i = 0; i < vals.length; i++) {
+                if (vals[i] == cur) { next = vals[(i + 1) % vals.length]; break; }
+            }
+            Prefs.setSoundVolume(this, next);
+            updateSettingLabels();
+            Notifier.playSound(this, R.raw.snd_ok);
+        });
+        settingsBox.addView(settingRow("소리 음량", volumeBtn));
+
         battOptBtn = smallButton("", v -> openBatterySettings());
         settingsBox.addView(settingRow("배터리 최적화 예외", battOptBtn));
 
@@ -1396,6 +1409,7 @@ public class MainActivity extends Activity {
         alertsBtn.setText(Prefs.notifAlerts(this) ? "켜짐" : "꺼짐");
         cmdBtn.setText(Prefs.notifCmd(this) ? "켜짐" : "꺼짐");
         soundBtn.setText(Prefs.notifSound(this) ? "켜짐" : "꺼짐");
+        if (volumeBtn != null) volumeBtn.setText(Prefs.soundVolume(this) + "%");
         if (battOptBtn != null) battOptBtn.setText(isIgnoringBatteryOpt() ? "허용됨" : "설정 열기");
         if (proxStatusView != null) proxStatusView.setText(buildProxDiagText());
         updateBgIndicator();

@@ -99,6 +99,8 @@ final class Notifier {
                 fallbackTone();
                 return;
             }
+            float v = Prefs.soundVolume(c) / 100f;
+            mp.setVolume(v, v);
             mp.setOnCompletionListener(m -> {
                 try {
                     m.release();

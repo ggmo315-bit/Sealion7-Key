@@ -44,6 +44,7 @@ final class Prefs {
     private static final String KEY_ALERT_DOOR_ON = "alert_door_on";
     private static final String KEY_PROX_LOST_SEC = "prox_lost_sec";
     private static final String KEY_SIMPLE_MODE = "simple_mode";
+    private static final String KEY_SOUND_VOLUME = "sound_volume";
     private static final String KEY_SELECTED_VIN = "selected_vin";
     private static final String KEY_PIN_FAIL_COUNT = "pin_fail_count";
     private static final String KEY_PIN_FAIL_FIRST = "pin_fail_first";
@@ -270,6 +271,20 @@ final class Prefs {
 
     static void setClimateCycle(Context c, int mode) {
         sp(c).edit().putInt(KEY_CYCLE, mode).apply();
+    }
+
+    /** Button/alert sound volume percent (10..100, default 40). */
+    static int soundVolume(Context c) {
+        int v = sp(c).getInt(KEY_SOUND_VOLUME, 40);
+        if (v < 5) v = 5;
+        if (v > 100) v = 100;
+        return v;
+    }
+
+    static void setSoundVolume(Context c, int v) {
+        if (v < 5) v = 5;
+        if (v > 100) v = 100;
+        sp(c).edit().putInt(KEY_SOUND_VOLUME, v).apply();
     }
 
     static boolean simpleMode(Context c) { return sp(c).getBoolean(KEY_SIMPLE_MODE, false); }
