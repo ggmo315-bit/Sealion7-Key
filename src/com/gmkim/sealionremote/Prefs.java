@@ -287,8 +287,27 @@ final class Prefs {
         sp(c).edit().putInt(KEY_SOUND_VOLUME, v).apply();
     }
 
-    static boolean simpleMode(Context c) { return sp(c).getBoolean(KEY_SIMPLE_MODE, false); }
-    static void setSimpleMode(Context c, boolean on) { sp(c).edit().putBoolean(KEY_SIMPLE_MODE, on).apply(); }
+    static final int MODE_STANDARD = 0;
+    static final int MODE_SIMPLE = 1;
+    static final int MODE_HYUNDAI = 2;
+
+    static int uiMode(Context c) {
+        int m = sp(c).getInt("ui_mode", -1);
+        if (m < 0) return sp(c).getBoolean(KEY_SIMPLE_MODE, false) ? MODE_SIMPLE : MODE_STANDARD;
+        return m;
+    }
+
+    static void setUiMode(Context c, int mode) {
+        sp(c).edit().putInt("ui_mode", mode).putBoolean(KEY_SIMPLE_MODE, mode == MODE_SIMPLE).apply();
+    }
+
+    static String uiModeName(Context c) {
+        int m = uiMode(c);
+        return m == MODE_SIMPLE ? "심플" : (m == MODE_HYUNDAI ? "현기" : "표준");
+    }
+
+    static boolean simpleMode(Context c) { return uiMode(c) == MODE_SIMPLE; }
+    static void setSimpleMode(Context c, boolean on) { setUiMode(c, on ? MODE_SIMPLE : MODE_STANDARD); }
 
     static boolean confirmActions(Context c) {
         return sp(c).getBoolean(KEY_CONFIRM, false);

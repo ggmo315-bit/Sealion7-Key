@@ -83,6 +83,14 @@ public class MainActivity extends Activity {
     private Button autoBtn, durBtn, cycleBtn, confirmBtn, countryBtn;
     private TextView proxStatusView;
     private Button simpleDashBtn;
+    private TextView headerTitleView;
+    private PullRefreshScrollView rootScroll;
+    private static final int HY_BG = 0xFF090A0C;
+    private static final int HY_CARD = 0xFF17191E;
+    private static final int HY_TILE = 0xFF1B1D23;
+    private static final int HY_ACCENT = 0xFF6EA8FF;
+    private static final int HY_TXT = 0xFFF4F6FA;
+    private static final int HY_MUTED = 0xFF8E949E;
     private final Map<String, List<View>> tileViewsRefs = new LinkedHashMap<>();
     private final java.util.Set<String> pressedTileIds = new java.util.HashSet<>();
     private final java.util.Set<String> lastActiveTiles = new java.util.HashSet<>();
@@ -113,7 +121,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         targetTemp = Prefs.climateTemp(this);
         buildUi();
-        applySimpleMode();
+        applyUiMode();
         if (Prefs.hasAccount(this)) {
             if (Prefs.pinBlocked(this)) {
                 prefillLoginFromPrefs();
@@ -212,6 +220,7 @@ public class MainActivity extends Activity {
 
     private void buildUi() {
         PullRefreshScrollView sv = new PullRefreshScrollView(this);
+        rootScroll = sv;
         sv.setOnPullRefreshListener(() -> {
             if (dashBox != null && dashBox.getVisibility() == View.VISIBLE && api != null && !demo) {
                 Toast.makeText(this, "상태를 새로고침합니다", Toast.LENGTH_SHORT).show();
@@ -339,19 +348,16 @@ public class MainActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = text("씨라이언7 리모컨", 18f, TXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
+        headerTitleView = title;
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         simpleDashBtn = new Button(this);
         simpleDashBtn.setAllCaps(false);
         simpleDashBtn.setTextSize(12f);
-        simpleDashBtn.setText("심플");
+        simpleDashBtn.setText(Prefs.uiModeName(this));
         simpleDashBtn.setMinWidth(0);
         simpleDashBtn.setMinimumWidth(0);
         simpleDashBtn.setPadding(dp(8), 0, dp(8), 0);
-        simpleDashBtn.setOnClickListener(v -> {
-            Prefs.setSimpleMode(this, !Prefs.simpleMode(this));
-            updateSettingLabels();
-            applySimpleMode();
-        });
+        simpleDashBtn.setOnClickListener(v -> cycleUiMode());
         LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
         sblp.rightMargin = dp(8);
@@ -451,32 +457,84 @@ public class MainActivity extends Activity {
         dashBox.addView(resultView);
     }
 
-    private void applySimpleMode() {
-        boolean simple = Prefs.simpleMode(this);
+    private void cycleUiMode() {
+        int m = Prefs.uiMode(this);
+        int next = m == Prefs.MODE_STANDARD ? Prefs.MODE_SIMPLE
+                : (m == Prefs.MODE_SIMPLE ? Prefs.MODE_HYUNDAI : Prefs.MODE_STANDARD);
+        Prefs.setUiMode(this, next);
+        updateSettingLabels();
+        applyUiMode();
+    }
+
+    private void applyUiMode() {
+        int mode = Prefs.uiMode(this);
+        boolean simple = mode == Prefs.MODE_SIMPLE;
+        boolean hyundai = mode == Prefs.MODE_HYUNDAI;
+        int bg = hyundai ? HY_BG : (simple ? Color.BLACK : BG);
+        int card = hyundai ? HY_CARD : SURFACE;
+        int accent = hyundai ? HY_ACCENT : ACCENT;
+        if (rootScroll != null) rootScroll.setBackgroundColor(bg);
+        if (rootContainer != null) rootContainer.setBackgroundColor(bg);
+        if (headerTitleView != null) {
+            headerTitleView.setText(hyundai ? "내 씨라이언 7" : "씨라이언7 리모컨");
+            headerTitleView.setTextColor(hyundai ? HY_TXT : TXT);
+            headerTitleView.setTextSize(hyundai ? 21f : 18f);
+        }
         if (simpleDashBtn != null) {
-            simpleDashBtn.setBackground(roundBg(simple ? ACCENT : SURFACE, 12f));
-            simpleDashBtn.setTextColor(simple ? 0xFF08121A : MUTED);
+            simpleDashBtn.setText(Prefs.uiModeName(this));
+            simpleDashBtn.setBackground(roundBg(hyundai ? 0xFF22252C : (simple ? ACCENT : SURFACE), 12f));
+            simpleDashBtn.setTextColor(hyundai ? HY_ACCENT : (simple ? 0xFF08121A : MUTED));
             simpleDashBtn.setTypeface(Typeface.DEFAULT_BOLD);
         }
-        if (rootContainer != null) rootContainer.setBackgroundColor(simple ? Color.BLACK : BG);
-        if (bgIndicator != null) bgIndicator.setVisibility(simple ? View.GONE : View.VISIBLE);
+        if (bgIndicator != null) {
+            bgIndicator.setVisibility(simple ? View.GONE : View.VISIBLE);
+            bgIndicator.setTextSize(hyundai ? 12f : 13f);
+            bgIndicator.setBackground(roundBg(card, hyundai ? 14f : 18f));
+            bgIndicator.setPadding(dp(12), hyundai ? dp(7) : dp(9), dp(12), hyundai ? dp(7) : dp(9));
+        }
         if (autoRow != null) autoRow.setVisibility(simple ? View.GONE : View.VISIBLE);
-        if (tempRow != null) tempRow.setVisibility(simple ? View.GONE : View.VISIBLE);
-        if (tileHintView != null) tileHintView.setVisibility(simple ? View.GONE : View.VISIBLE);
-        float statSize = simple ? 15f : 17f;
+        if (tempRow != null) {
+            tempRow.setVisibility(simple ? View.GONE : View.VISIBLE);
+            if (hyundai) {
+                tempRow.setBackground(roundBg(HY_CARD, 18f));
+                tempRow.setPadding(dp(12), dp(10), dp(12), dp(10));
+            } else {
+                tempRow.setBackground(null);
+                tempRow.setPadding(0, 0, 0, 0);
+            }
+        }
+        if (tempView != null) tempView.setTextColor(accent);
+        if (tileHintView != null) {
+            tileHintView.setVisibility(simple ? View.GONE : View.VISIBLE);
+            tileHintView.setText(hyundai ? "원격 제어 · 길게 눌러 편집" : "버튼을 길게 누르면 기능 변경·삭제");
+            tileHintView.setTextColor(hyundai ? HY_MUTED : MUTED);
+        }
+        float statSize = simple ? 15f : (hyundai ? 19f : 17f);
         if (statLockVal != null) {
             statLockVal.setTextSize(statSize);
+            statLockVal.setTextColor(hyundai ? HY_TXT : TXT);
             statBattVal.setTextSize(statSize);
+            statBattVal.setTextColor(hyundai ? HY_TXT : TXT);
             statRangeVal.setTextSize(statSize);
+            statRangeVal.setTextColor(hyundai ? HY_TXT : TXT);
             statTempVal.setTextSize(statSize);
+            statTempVal.setTextColor(hyundai ? HY_TXT : TXT);
         }
-        if (statusView != null) statusView.setTextSize(simple ? 11.5f : 12.5f);
-        if (resultView != null) resultView.setTextSize(simple ? 15f : 14f);
-        if (tempView != null) tempView.setTextSize(simple ? 17f : 15f);
+        if (statusView != null) {
+            statusView.setTextSize(simple ? 11.5f : 12.5f);
+            statusView.setTextColor(hyundai ? HY_MUTED : MUTED);
+        }
+        if (resultView != null) {
+            resultView.setTextSize(simple ? 15f : 14f);
+            resultView.setTextColor(hyundai ? HY_MUTED : MUTED);
+        }
         if (statsCard != null) {
             if (simple) {
                 statsCard.setBackground(null);
                 statsCard.setPadding(dp(2), dp(4), dp(2), dp(2));
+            } else if (hyundai) {
+                statsCard.setBackground(null);
+                statsCard.setPadding(dp(2), dp(2), dp(2), dp(6));
             } else {
                 statsCard.setBackground(roundBg(SURFACE, 16f));
                 statsCard.setPadding(dp(4), dp(12), dp(4), dp(12));
@@ -486,21 +544,30 @@ public class MainActivity extends Activity {
             if (simple) {
                 statusBox.setBackground(roundBg(SURFACE, 12f));
                 statusBox.setPadding(dp(8), dp(6), dp(8), dp(8));
+            } else if (hyundai) {
+                statusBox.setBackground(roundBg(HY_CARD, 22f));
+                statusBox.setPadding(dp(14), dp(14), dp(14), dp(12));
             } else {
                 statusBox.setBackground(null);
                 statusBox.setPadding(0, 0, 0, 0);
             }
         }
-        // Simple mode: buttons first, vehicle status in a small box below them.
         if (dashBox != null && headerRow != null && tileGrid != null && statusBox != null && resultView != null) {
             dashBox.removeAllViews();
+            dashBox.addView(headerRow);
             if (simple) {
-                dashBox.addView(headerRow);
                 dashBox.addView(tileGrid);
                 dashBox.addView(statusBox);
                 dashBox.addView(resultView);
+            } else if (hyundai) {
+                if (bgIndicator != null) dashBox.addView(bgIndicator);
+                dashBox.addView(statusBox);
+                if (tempRow != null) dashBox.addView(tempRow);
+                if (tileHintView != null) dashBox.addView(tileHintView);
+                dashBox.addView(tileGrid);
+                if (autoRow != null) dashBox.addView(autoRow);
+                dashBox.addView(resultView);
             } else {
-                dashBox.addView(headerRow);
                 if (bgIndicator != null) dashBox.addView(bgIndicator);
                 dashBox.addView(statusBox);
                 if (autoRow != null) dashBox.addView(autoRow);
@@ -617,7 +684,8 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
-        box.setBackground(tileBackground(d.bg, false));
+        boolean hyundaiTile = Prefs.uiMode(this) == Prefs.MODE_HYUNDAI;
+        box.setBackground(tileBackground(hyundaiTile ? HY_TILE : d.bg, false));
         box.setPadding(dp(4), dp(8), dp(4), dp(8));
         box.setClickable(true);
         box.setOnTouchListener((v, ev) -> {
@@ -644,14 +712,14 @@ public class MainActivity extends Activity {
         boolean airOn = "air_on".equals(d.id);
         ImageView iv = new ImageView(this);
         iv.setImageResource(d.iconRes);
-        iv.setColorFilter(d.iconColor);
+        iv.setColorFilter(hyundaiTile ? HY_ACCENT : d.iconColor);
         int iconDp = airOn ? (simple ? 26 : 22) : (simple ? 34 : 28);
         box.addView(iv, new LinearLayout.LayoutParams(dp(iconDp), dp(iconDp)));
         String sub = airOn ? "" : (simple ? "" : (isMacroId(d.id) ? macroSummary(d.id) : d.sub));
         TextView tv = new TextView(this);
         tv.setText(sub.isEmpty() ? d.title : d.title + "\n" + sub);
         tv.setTextSize(airOn ? (simple ? 14f : 12.5f) : (simple ? 15f : 13f));
-        tv.setTextColor(simple ? Color.WHITE : TXT);
+        tv.setTextColor(hyundaiTile ? HY_TXT : (simple ? Color.WHITE : TXT));
         if (simple) tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setGravity(Gravity.CENTER);
         tv.setMaxLines(airOn ? 1 : (simple ? 1 : 2));
@@ -703,17 +771,18 @@ public class MainActivity extends Activity {
     private GradientDrawable tileBackground(int baseColor, boolean active) {
         GradientDrawable g = new GradientDrawable();
         int r = Color.red(baseColor), gr = Color.green(baseColor), b = Color.blue(baseColor);
+        boolean hyundai = Prefs.uiMode(this) == Prefs.MODE_HYUNDAI;
         if (active) {
             // Brighten toward white so the active state is obvious at a glance.
             r = r + (255 - r) * 42 / 100;
             gr = gr + (255 - gr) * 42 / 100;
             b = b + (255 - b) * 42 / 100;
             g.setColor(Color.rgb(r, gr, b));
-            g.setStroke(dp(3), Color.WHITE);
+            g.setStroke(dp(hyundai ? 2 : 3), hyundai ? HY_ACCENT : Color.WHITE);
         } else {
             g.setColor(baseColor);
         }
-        g.setCornerRadius(dp(14));
+        g.setCornerRadius(dp(hyundai ? 20 : 14));
         return g;
     }
 
@@ -1130,12 +1199,8 @@ public class MainActivity extends Activity {
         addPage("control", pageControl);
 
         LinearLayout pageUse = categoryPage("화면·사용");
-        simpleBtn = smallButton("", v -> {
-            Prefs.setSimpleMode(this, !Prefs.simpleMode(this));
-            updateSettingLabels();
-            applySimpleMode();
-        });
-        addToPage(pageUse, "심플 모드 (글자 크게·간단 화면)", simpleBtn);
+        simpleBtn = smallButton("", v -> cycleUiMode());
+        addToPage(pageUse, "화면 모드 (표준·심플·현기)", simpleBtn);
 
         addToPage(pageUse, "버튼 배치 초기화", smallButton("초기화", v -> {
             Prefs.resetTileLayout(this);
@@ -1481,7 +1546,7 @@ public class MainActivity extends Activity {
         durBtn.setText(durLabel(Prefs.climateDuration(this)));
         cycleBtn.setText(Prefs.climateCycle(this) == 2 ? "실내 순환" : "외기");
         confirmBtn.setText(Prefs.confirmActions(this) ? "켜짐" : "꺼짐");
-        if (simpleBtn != null) simpleBtn.setText(Prefs.simpleMode(this) ? "켜짐" : "꺼짐");
+        if (simpleBtn != null) simpleBtn.setText(Prefs.uiModeName(this));
         if (updateBtn != null) updateBtn.setText("v" + Updater.currentVersionName(this) + " 확인");
         lockWinBtn.setText(Prefs.lockCloseWindows(this) ? "켜짐" : "꺼짐");
         lockTrunkBtn.setText(Prefs.lockCloseTrunk(this) ? "켜짐" : "꺼짐");

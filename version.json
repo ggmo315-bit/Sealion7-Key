@@ -1,7 +1,7 @@
 {
-  "versionCode": 39,
-  "versionName": "0.9.21",
+  "versionCode": 40,
+  "versionName": "0.9.22",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "화면 아래로 당겨서 상태 새로고침, 앱 복귀 시 자동 갱신, 백그라운드 최신 상태 공유"
+  "notes": "다크모드 현기 스타일 추가, 설정 옆 모드 버튼으로 표준·심플·현기 전환"
 }
