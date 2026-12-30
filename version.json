@@ -1,7 +1,7 @@
 {
-  "versionCode": 29,
-  "versionName": "0.9.11",
+  "versionCode": 30,
+  "versionName": "0.9.12",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "새 앱 아이콘 적용"
+  "notes": "앱 아이콘을 씨라이언7 뒷모습(리어) 형상으로 변경"
 }
