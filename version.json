@@ -1,7 +1,7 @@
 {
-  "versionCode": 28,
-  "versionName": "0.9.10",
+  "versionCode": 29,
+  "versionName": "0.9.11",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "제어 명령 첫 요청에서 세션 만료(1008)가 확인되면 세션 확인 후 재로그인해 한 번 다시 시도하도록 수정"
+  "notes": "새 앱 아이콘 적용"
 }
