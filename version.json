@@ -1,7 +1,7 @@
 {
-  "versionCode": 33,
-  "versionName": "0.9.15",
+  "versionCode": 34,
+  "versionName": "0.9.16",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "화면 회전 시 액티비티가 재생성되지 않게 해 로그인 화면·종료 문제 수정"
+  "notes": "설정 메뉴를 5개 카테고리(차량 제어·화면/사용·알림/소리·근접 자동화·계정/앱)로 분류"
 }

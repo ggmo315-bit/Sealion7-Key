@@ -72,6 +72,9 @@ public class MainActivity extends Activity {
     private double demoRange = 390;
 
     private LinearLayout loginBox, loadingBox, dashBox, settingsBox, rootContainer, autoRow, tempRow;
+    private LinearLayout settingsHome;
+    private final Map<String, LinearLayout> settingPages = new LinkedHashMap<>();
+    private String settingsCategory = null;
     private LinearLayout headerRow, statsCard, statusBox;
     private TextView tileHintView;
     private EditText emailIn, pwIn, pinIn;
@@ -1060,15 +1063,20 @@ public class MainActivity extends Activity {
         }));
         settingsBox.addView(header);
 
-        autoBtn = smallButton("", v -> {
+        settingsHome = new LinearLayout(this);
+        settingsHome.setOrientation(LinearLayout.VERTICAL);
+        settingsHome.setPadding(0, dp(8), 0, 0);
+        settingsBox.addView(settingsHome);
+
+        LinearLayout pageControl = categoryPage("차량 제어");
+        addToPage(pageControl, "자동 상태 확인", autoBtn = smallButton("", v -> {
             int cur = Prefs.autoRefresh(this);
             int next = cur == 0 ? 30 : (cur == 30 ? 60 : (cur == 60 ? 300 : 0));
             Prefs.setAutoRefresh(this, next);
             updateSettingLabels();
             ui.removeCallbacks(autoTick);
             if (next > 0) ui.postDelayed(autoTick, next * 1000L);
-        });
-        settingsBox.addView(settingRow("자동 상태 확인", autoBtn));
+        }));
 
         LinearLayout tempRow = new LinearLayout(this);
         tempRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1077,70 +1085,57 @@ public class MainActivity extends Activity {
         tempRow.addView(setTempView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         tempRow.addView(smallButton("−", v -> changeTemp(-1)));
         tempRow.addView(smallButton("+", v -> changeTemp(1)));
-        settingsBox.addView(settingRow("공조 온도", tempRow));
+        addToPage(pageControl, "공조 온도", tempRow);
 
         durBtn = smallButton("", v -> {
             int cur = Prefs.climateDuration(this);
             Prefs.setClimateDuration(this, cur >= 5 ? 1 : cur + 1);
             updateSettingLabels();
         });
-        settingsBox.addView(settingRow("공조 지속 시간", durBtn));
+        addToPage(pageControl, "공조 지속 시간", durBtn);
 
         cycleBtn = smallButton("", v -> {
             Prefs.setClimateCycle(this, Prefs.climateCycle(this) == 2 ? 1 : 2);
             updateSettingLabels();
         });
-        settingsBox.addView(settingRow("공조 공기", cycleBtn));
+        addToPage(pageControl, "공조 공기", cycleBtn);
 
         confirmBtn = smallButton("", v -> {
             Prefs.setConfirmActions(this, !Prefs.confirmActions(this));
             updateSettingLabels();
         });
-        settingsBox.addView(settingRow("명령 전 확인", confirmBtn));
+        addToPage(pageControl, "명령 전 확인", confirmBtn);
 
         lockWinBtn = smallButton("", v -> {
             Prefs.setLockCloseWindows(this, !Prefs.lockCloseWindows(this));
             updateSettingLabels();
         });
-        settingsBox.addView(settingRow("잠글 때 창문 닫기", lockWinBtn));
+        addToPage(pageControl, "잠글 때 창문 닫기", lockWinBtn);
 
         lockTrunkBtn = smallButton("", v -> {
             Prefs.setLockCloseTrunk(this, !Prefs.lockCloseTrunk(this));
             updateSettingLabels();
         });
-        settingsBox.addView(settingRow("잠그기 전 트렁크 닫기", lockTrunkBtn));
+        addToPage(pageControl, "잠그기 전 트렁크 닫기", lockTrunkBtn);
+        addPage("control", pageControl);
 
+        LinearLayout pageUse = categoryPage("화면·사용");
         simpleBtn = smallButton("", v -> {
             Prefs.setSimpleMode(this, !Prefs.simpleMode(this));
             updateSettingLabels();
             applySimpleMode();
         });
-        settingsBox.addView(settingRow("심플 모드 (글자 크게·간단 화면)", simpleBtn));
+        addToPage(pageUse, "심플 모드 (글자 크게·간단 화면)", simpleBtn);
 
-        updateBtn = smallButton("", v -> checkForUpdate());
-        settingsBox.addView(settingRow("업데이트 (GitHub)", updateBtn));
-
-        settingsBox.addView(settingRow("소리 테스트", smallButton("재생", v -> {
-            if (!Prefs.notifSound(this)) {
-                setResult("알림음 설정이 꺼져 있어 소리가 나지 않아요 (설정 → 알림음 켜짐으로)");
-                return;
-            }
-            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
-            if (am != null && am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) {
-                setResult("폰이 무음/진동 모드라 소리가 나지 않아요");
-                return;
-            }
-            Notifier.playSound(this, R.raw.snd_lock);
-            setResult("소리 테스트 재생 — 안 들리면 알림 볼륨을 확인해 주세요");
-        })));
-
-        settingsBox.addView(settingRow("버튼 배치 초기화", smallButton("초기화", v -> {
+        addToPage(pageUse, "버튼 배치 초기화", smallButton("초기화", v -> {
             Prefs.resetTileLayout(this);
             Prefs.resetMacroActions(this);
             rebuildTileGrid();
             setResult("버튼 배치를 처음 상태로 되돌렸어요");
-        })));
+        }));
+        addPage("use", pageUse);
 
+        LinearLayout pageAlerts = categoryPage("알림·소리");
         lowBattBtn = smallButton("", v -> {
             int cur = Prefs.lowBatteryThreshold(this);
             int next;
@@ -1152,91 +1147,7 @@ public class MainActivity extends Activity {
             Prefs.setLowBatteryThreshold(this, next);
             updateSettingLabels();
         });
-        settingsBox.addView(settingRow("배터리 낮음 경고", lowBattBtn));
-
-        TextView secProx = text("근접 자동화 (BLE 워치키)", 14f, ACCENT);
-        secProx.setPadding(0, dp(14), 0, dp(2));
-        settingsBox.addView(secProx);
-
-        proxBtn = smallButton("", v -> toggleProx());
-        settingsBox.addView(settingRow("근접 자동화", proxBtn));
-
-        proxDryBtn = smallButton("", v -> {
-            boolean on = !Prefs.proxDryRun(this);
-            Prefs.setProxDryRun(this, on);
-            updateSettingLabels();
-            syncService();
-            if (on) {
-                Notifier.alert(this, Notifier.ID_CMD, "근접 시험 (알림만)",
-                        "켜짐 — 차 옆에 가면 실제 동작 대신 알림만 옵니다 (차량 조작 안 함)");
-            }
-        });
-        settingsBox.addView(settingRow("근접 시험 (알림만)", proxDryBtn));
-
-        deviceBtn = smallButton("", v -> pickBluetoothDevice());
-        settingsBox.addView(settingRow("내 차 블루투스", deviceBtn));
-
-        proxStatusView = text("", 12f, MUTED);
-        proxStatusView.setPadding(0, dp(2), 0, dp(8));
-        proxStatusView.setLineSpacing(dp(1), 1f);
-        settingsBox.addView(proxStatusView);
-
-        openRssiBtn = smallButton("", v -> {
-            Prefs.setProxOpenRssi(this, nextOpenRssi(Prefs.proxOpenRssi(this), Prefs.proxLockRssi(this)));
-            updateSettingLabels();
-            syncService();
-        });
-        settingsBox.addView(settingRow("열림 강도 (접근)", openRssiBtn));
-
-        lockRssiBtn = smallButton("", v -> {
-            Prefs.setProxLockRssi(this, nextLockRssi(Prefs.proxLockRssi(this), Prefs.proxOpenRssi(this)));
-            updateSettingLabels();
-            syncService();
-        });
-        settingsBox.addView(settingRow("잠김 강도 (이탈)", lockRssiBtn));
-
-        graceBtn = smallButton("", v -> {
-            int[] vals = {0, 5, 10, 15, 20, 30};
-            Prefs.setProxGraceSec(this, nextIn(vals, Prefs.proxGraceSec(this)));
-            updateSettingLabels();
-            syncService();
-        });
-        settingsBox.addView(settingRow("접근 후 잠금 유예", graceBtn));
-
-        confirmBtn2 = smallButton("", v -> {
-            int[] vals = {0, 500, 1000, 2000, 3000, 5000};
-            Prefs.setProxConfirmMs(this, nextIn(vals, Prefs.proxConfirmMs(this)));
-            updateSettingLabels();
-            syncService();
-        });
-        settingsBox.addView(settingRow("이탈 확인 시간", confirmBtn2));
-
-        lostBtn = smallButton("", v -> {
-            int[] vals = {15, 25, 40, 60};
-            Prefs.setProxLostSec(this, nextIn(vals, Prefs.proxLostSec(this)));
-            updateSettingLabels();
-            syncService();
-        });
-        settingsBox.addView(settingRow("신호 끊김 판정", lostBtn));
-
-        snoozeBtn = smallButton("", v -> openSnoozeDialog());
-        settingsBox.addView(settingRow("잠깐 자동 잠금 쉬기", snoozeBtn));
-
-        airOnBtn = smallButton("", v -> {
-            Prefs.setProxAutoAirOn(this, !Prefs.proxAutoAirOn(this));
-            updateSettingLabels();
-        });
-        settingsBox.addView(settingRow("접근 시 공조 켜기", airOnBtn));
-
-        airOffBtn = smallButton("", v -> {
-            Prefs.setProxAutoAirOff(this, !Prefs.proxAutoAirOff(this));
-            updateSettingLabels();
-        });
-        settingsBox.addView(settingRow("이탈 시 공조 끄기", airOffBtn));
-
-        TextView secNotif = text("알림", 14f, ACCENT);
-        secNotif.setPadding(0, dp(14), 0, dp(2));
-        settingsBox.addView(secNotif);
+        addToPage(pageAlerts, "배터리 낮음 경고", lowBattBtn);
 
         bgBtn = smallButton("", v -> {
             if (!Prefs.notifBg(this)) {
@@ -1251,26 +1162,26 @@ public class MainActivity extends Activity {
                 syncService();
             }
         });
-        settingsBox.addView(settingRow("상시 알림 (백그라운드)", bgBtn));
+        addToPage(pageAlerts, "상시 알림 (백그라운드)", bgBtn);
 
         alertsBtn = smallButton("", v -> {
             Prefs.setNotifAlerts(this, !Prefs.notifAlerts(this));
             updateSettingLabels();
         });
-        settingsBox.addView(settingRow("상태 경고 (문·창문·배터리)", alertsBtn));
+        addToPage(pageAlerts, "상태 경고 (문·창문·배터리)", alertsBtn);
 
         cmdBtn = smallButton("", v -> {
             Prefs.setNotifCmd(this, !Prefs.notifCmd(this));
             updateSettingLabels();
         });
-        settingsBox.addView(settingRow("잠금/해제 알림", cmdBtn));
+        addToPage(pageAlerts, "잠금/해제 알림", cmdBtn);
 
         soundBtn = smallButton("", v -> {
             Prefs.setNotifSound(this, !Prefs.notifSound(this));
             Notifier.ensureChannels(this);
             updateSettingLabels();
         });
-        settingsBox.addView(settingRow("알림음", soundBtn));
+        addToPage(pageAlerts, "알림음", soundBtn);
 
         volumeBtn = smallButton("", v -> {
             int[] vals = {10, 20, 30, 40, 50, 60, 70, 80, 100};
@@ -1283,11 +1194,105 @@ public class MainActivity extends Activity {
             updateSettingLabels();
             Notifier.playSound(this, R.raw.snd_ok);
         });
-        settingsBox.addView(settingRow("소리 음량", volumeBtn));
+        addToPage(pageAlerts, "소리 음량", volumeBtn);
+
+        addToPage(pageAlerts, "소리 테스트", smallButton("재생", v -> {
+            if (!Prefs.notifSound(this)) {
+                setResult("알림음 설정이 꺼져 있어 소리가 나지 않아요 (설정 → 알림음 켜짐으로)");
+                return;
+            }
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am != null && am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) {
+                setResult("폰이 무음/진동 모드라 소리가 나지 않아요");
+                return;
+            }
+            Notifier.playSound(this, R.raw.snd_lock);
+            setResult("소리 테스트 재생 — 안 들리면 알림 볼륨을 확인해 주세요");
+        }));
 
         battOptBtn = smallButton("", v -> openBatterySettings());
-        settingsBox.addView(settingRow("배터리 최적화 예외", battOptBtn));
+        addToPage(pageAlerts, "배터리 최적화 예외", battOptBtn);
+        addPage("alerts", pageAlerts);
 
+        LinearLayout pageProx = categoryPage("근접 자동화 (BLE 워치키)");
+        proxBtn = smallButton("", v -> toggleProx());
+        addToPage(pageProx, "근접 자동화", proxBtn);
+
+        proxDryBtn = smallButton("", v -> {
+            boolean on = !Prefs.proxDryRun(this);
+            Prefs.setProxDryRun(this, on);
+            updateSettingLabels();
+            syncService();
+            if (on) {
+                Notifier.alert(this, Notifier.ID_CMD, "근접 시험 (알림만)",
+                        "켜짐 — 차 옆에 가면 실제 동작 대신 알림만 옵니다 (차량 조작 안 함)");
+            }
+        });
+        addToPage(pageProx, "근접 시험 (알림만)", proxDryBtn);
+
+        deviceBtn = smallButton("", v -> pickBluetoothDevice());
+        addToPage(pageProx, "내 차 블루투스", deviceBtn);
+
+        proxStatusView = text("", 12f, MUTED);
+        proxStatusView.setPadding(0, dp(2), 0, dp(8));
+        proxStatusView.setLineSpacing(dp(1), 1f);
+        pageProx.addView(proxStatusView);
+
+        openRssiBtn = smallButton("", v -> {
+            Prefs.setProxOpenRssi(this, nextOpenRssi(Prefs.proxOpenRssi(this), Prefs.proxLockRssi(this)));
+            updateSettingLabels();
+            syncService();
+        });
+        addToPage(pageProx, "열림 강도 (접근)", openRssiBtn);
+
+        lockRssiBtn = smallButton("", v -> {
+            Prefs.setProxLockRssi(this, nextLockRssi(Prefs.proxLockRssi(this), Prefs.proxOpenRssi(this)));
+            updateSettingLabels();
+            syncService();
+        });
+        addToPage(pageProx, "잠김 강도 (이탈)", lockRssiBtn);
+
+        graceBtn = smallButton("", v -> {
+            int[] vals = {0, 5, 10, 15, 20, 30};
+            Prefs.setProxGraceSec(this, nextIn(vals, Prefs.proxGraceSec(this)));
+            updateSettingLabels();
+            syncService();
+        });
+        addToPage(pageProx, "접근 후 잠금 유예", graceBtn);
+
+        confirmBtn2 = smallButton("", v -> {
+            int[] vals = {0, 500, 1000, 2000, 3000, 5000};
+            Prefs.setProxConfirmMs(this, nextIn(vals, Prefs.proxConfirmMs(this)));
+            updateSettingLabels();
+            syncService();
+        });
+        addToPage(pageProx, "이탈 확인 시간", confirmBtn2);
+
+        lostBtn = smallButton("", v -> {
+            int[] vals = {15, 25, 40, 60};
+            Prefs.setProxLostSec(this, nextIn(vals, Prefs.proxLostSec(this)));
+            updateSettingLabels();
+            syncService();
+        });
+        addToPage(pageProx, "신호 끊김 판정", lostBtn);
+
+        snoozeBtn = smallButton("", v -> openSnoozeDialog());
+        addToPage(pageProx, "잠깐 자동 잠금 쉬기", snoozeBtn);
+
+        airOnBtn = smallButton("", v -> {
+            Prefs.setProxAutoAirOn(this, !Prefs.proxAutoAirOn(this));
+            updateSettingLabels();
+        });
+        addToPage(pageProx, "접근 시 공조 켜기", airOnBtn);
+
+        airOffBtn = smallButton("", v -> {
+            Prefs.setProxAutoAirOff(this, !Prefs.proxAutoAirOff(this));
+            updateSettingLabels();
+        });
+        addToPage(pageProx, "이탈 시 공조 끄기", airOffBtn);
+        addPage("prox", pageProx);
+
+        LinearLayout pageAccount = categoryPage("계정·앱");
         countryBtn = smallButton("", v -> {
             Country next = Country.next(Prefs.country(this));
             Prefs.setCountry(this, next.key);
@@ -1295,34 +1300,121 @@ public class MainActivity extends Activity {
             if (countryNote != null) countryNote.setText("국가/서버: " + next.name
                     + " — 바꿨다면 로그아웃 후 다시 로그인해 주세요.");
         });
-        settingsBox.addView(settingRow("계정 국가(서버)", countryBtn));
+        addToPage(pageAccount, "계정 국가(서버)", countryBtn);
 
         countryNote = text("", 12f, MUTED);
         countryNote.setPadding(0, dp(4), 0, dp(8));
-        settingsBox.addView(countryNote);
+        pageAccount.addView(countryNote);
 
-        settingsBox.addView(text("최근 동작", 14f, TXT));
+        updateBtn = smallButton("", v -> checkForUpdate());
+        addToPage(pageAccount, "업데이트 (GitHub)", updateBtn);
+
+        TextView logTitle = text("최근 동작", 14f, TXT);
+        logTitle.setPadding(0, dp(10), 0, dp(2));
+        pageAccount.addView(logTitle);
         logView = text("", 12f, MUTED);
         logView.setPadding(0, dp(4), 0, dp(10));
         logView.setLineSpacing(dp(1), 1f);
-        settingsBox.addView(logView);
-
-        Button logoutBtn = button("로그아웃 (계정 정보 지우기)", v -> logout());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(10);
-        settingsBox.addView(logoutBtn, lp);
+        pageAccount.addView(logView);
 
         Button clearLogBtn = smallButton("최근 동작 지우기", v -> {
             Prefs.clearLog(this);
             refreshLog();
         });
-        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp2.topMargin = dp(8);
-        settingsBox.addView(clearLogBtn, lp2);
+        pageAccount.addView(clearLogBtn);
+
+        Button logoutBtn = button("로그아웃 (계정 정보 지우기)", v -> logout());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        pageAccount.addView(logoutBtn, lp);
+        addPage("account", pageAccount);
+
+        settingsHome.addView(categoryCard("차량 제어", "공조 온도·지속 시간, 잠금 시 창문·트렁크", "control"));
+        settingsHome.addView(categoryCard("화면·사용", "심플 모드, 자동 상태 확인, 버튼 배치 초기화", "use"));
+        settingsHome.addView(categoryCard("알림·소리", "알림 종류·음량, 소리 테스트, 배터리 최적화", "alerts"));
+        settingsHome.addView(categoryCard("근접 자동화", "BLE 워치키, 감도, 자동 공조, 시험 모드", "prox"));
+        settingsHome.addView(categoryCard("계정·앱", "국가(서버), 업데이트, 최근 동작, 로그아웃", "account"));
 
         updateSettingLabels();
+    }
+
+    private LinearLayout categoryPage(String title) {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setVisibility(View.GONE);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = text("← 설정", 14f, ACCENT);
+        back.setPadding(0, dp(8), dp(12), dp(8));
+        back.setOnClickListener(v -> showSettingsHome());
+        head.addView(back);
+        TextView t = text(title, 17f, TXT);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        page.addView(head);
+        return page;
+    }
+
+    private void addPage(String key, LinearLayout page) {
+        settingPages.put(key, page);
+        settingsBox.addView(page);
+    }
+
+    private void addToPage(LinearLayout page, String label, View control) {
+        page.addView(settingRow(label, control));
+    }
+
+    private View categoryCard(String title, String desc, final String key) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundColor(SURFACE);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = text(title, 16f, TXT);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        top.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(text("›", 20f, ACCENT));
+        card.addView(top);
+        TextView d = text(desc, 12f, MUTED);
+        d.setPadding(0, dp(3), 0, 0);
+        card.addView(d);
+        card.setClickable(true);
+        card.setOnClickListener(v -> openSettingsPage(key));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(6);
+        lp.bottomMargin = dp(6);
+        card.setLayoutParams(lp);
+        return card;
+    }
+
+    private void showSettingsHome() {
+        settingsCategory = null;
+        if (settingsHome != null) settingsHome.setVisibility(View.VISIBLE);
+        for (LinearLayout page : settingPages.values()) page.setVisibility(View.GONE);
+    }
+
+    private void openSettingsPage(String key) {
+        LinearLayout page = settingPages.get(key);
+        if (page == null) return;
+        settingsCategory = key;
+        if (settingsHome != null) settingsHome.setVisibility(View.GONE);
+        for (LinearLayout p : settingPages.values()) p.setVisibility(p == page ? View.VISIBLE : View.GONE);
+        updateSettingLabels();
+        refreshLog();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (settingsBox != null && settingsBox.getVisibility() == View.VISIBLE && settingsCategory != null) {
+            showSettingsHome();
+            return;
+        }
+        super.onBackPressed();
     }
 
     private LinearLayout settingRow(String label, View control) {
@@ -1502,6 +1594,7 @@ public class MainActivity extends Activity {
         loadingBox.setVisibility(View.GONE);
         dashBox.setVisibility(View.GONE);
         settingsBox.setVisibility(View.VISIBLE);
+        showSettingsHome();
         updateSettingLabels();
         refreshLog();
         ui.removeCallbacks(settingsTick);
