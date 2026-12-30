@@ -1558,7 +1558,8 @@ public class MainActivity extends Activity {
                 if (info.versionCode <= cur) {
                     post(() -> {
                         updating = false;
-                        setResult("최신 버전이에요 (v" + Updater.currentVersionName(this) + ")");
+                        setResult("최신 버전이에요 (현재 v" + Updater.currentVersionName(this)
+                                + ", GitHub v" + info.versionName + ")");
                     });
                     return;
                 }
