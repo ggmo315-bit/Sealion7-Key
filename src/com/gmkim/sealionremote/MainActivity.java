@@ -614,7 +614,7 @@ public class MainActivity extends Activity {
             return false;
         });
         box.setOnClickListener(v -> {
-            playUiTone(ToneGenerator.TONE_PROP_BEEP, 35);
+            Notifier.playSound(this, soundForTileId(d.id));
             pressedTileIds.add(d.id);
             updateTileVisualStates(false);
             ui.postDelayed(() -> {
@@ -751,7 +751,7 @@ public class MainActivity extends Activity {
         boolean changed = allowSound && !lastActiveTiles.isEmpty() && !nowActive.equals(lastActiveTiles);
         lastActiveTiles.clear();
         lastActiveTiles.addAll(nowActive);
-        if (changed) playUiTone(ToneGenerator.TONE_PROP_ACK, 60);
+        // 상태 변화 소리는 별도로 내지 않습니다(버튼별 기능음·완료음으로 대체).
     }
 
     private View makeEmptyTile(final int idx) {
@@ -1962,15 +1962,34 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void announceResult(String text, boolean anyFail, String[] types) {
-        int res;
-        if (anyFail) {
-            res = R.raw.snd_fail;
-        } else if (types != null && types.length > 0) {
-            res = soundForCommand(types[types.length - 1]);
-        } else {
-            res = R.raw.remote_start;
+    /** Function-specific sound played immediately when a tile is pressed. */
+    private int soundForTileId(String id) {
+        if (id == null) return R.raw.remote_start;
+        if (isMacroId(id)) {
+            List<String> acts = Prefs.macroActions(this, id);
+            for (int i = acts.size() - 1; i >= 0; i--) {
+                String ct = macroCommandType(acts.get(i));
+                if (ct != null) return soundForCommand(ct);
+            }
+            return R.raw.snd_ok;
         }
+        switch (id) {
+            case "lock": case "closelock": return R.raw.snd_lock;
+            case "unlock": return R.raw.snd_unlock;
+            case "air_on": return R.raw.snd_air_on;
+            case "air_off": return R.raw.snd_air_off;
+            case "seat_driver": case "seat_pass": case "wheel": return R.raw.snd_seat;
+            case "win_close": case "win_open": return R.raw.snd_window;
+            case "trunk_open": case "trunk_close": return R.raw.snd_trunk;
+            case "hazard": return R.raw.snd_hazard;
+            case "find": return R.raw.snd_find;
+            default: return R.raw.snd_ok;
+        }
+    }
+
+    private void announceResult(String text, boolean anyFail, String[] types) {
+        // 버튼을 누를 때 기능별 소리가 이미 났고, 결과는 완료음/실패음으로 알립니다.
+        int res = anyFail ? R.raw.snd_fail : R.raw.snd_ok;
         ProximityService.announceCommand(this, text, res);
     }
 

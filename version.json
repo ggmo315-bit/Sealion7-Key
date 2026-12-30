@@ -1,7 +1,7 @@
 {
-  "versionCode": 22,
-  "versionName": "0.9.4",
+  "versionCode": 23,
+  "versionName": "0.9.5",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "장시간 사용 후 세션 자동 갱신(토큰 리프레시·1008 복구), 기능별 확인음, 화면 없이도 결과 알림 표시"
+  "notes": "버튼 누르는 순간 기능별 소리 재생, 완료음/실패음 분리"
 }
