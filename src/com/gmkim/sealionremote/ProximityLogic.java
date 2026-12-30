@@ -65,6 +65,13 @@ final class ProximityLogic {
         lastScanAt = 0;
     }
 
+    /** A silent scan was restarted while already armed: stay armed, forget the average. */
+    synchronized void keepFarAfterRestart() {
+        state = STATE_FAR;
+        smoothed = Float.NaN;
+        farSince = 0;
+    }
+
     /** Feed one BLE advertisement RSSI. Returns ACTION_*. */
     synchronized int onRssi(int rssi, long now, int openTh, int lockTh, long confirmMs, long graceMs, boolean snooze) {
         lastScanAt = now;
