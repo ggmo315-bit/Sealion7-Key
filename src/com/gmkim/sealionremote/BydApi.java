@@ -73,6 +73,9 @@ public class BydApi {
     private static final String CODE_TOKEN_REFRESH = "1030";
     private static final String CODE_BUSY = "1008";
     private static final long SESSION_RECOVERY_COOLDOWN_MS = 60000L;
+    private static final long SESSION_TTL_MS = 12L * 3600L * 1000L;
+    private static final long BUSY_PROBE_COOLDOWN_MS = 60L * 1000L;
+    private static final long BUSY_REAUTH_COOLDOWN_MS = 600L * 1000L;
     private static final List<String> PIN_ERROR_CODES = Arrays.asList("5005", "5006", "5011");
 
     private String username;
@@ -82,6 +85,8 @@ public class BydApi {
     private long sessionCreatedAt;
     private long serverTimeOffsetMs;
     private long lastRecoveryLoginAt = 0;
+    private long lastBusyProbeAt = 0;
+    private long lastBusyReauthAt = 0;
     private final Map<String, Boolean> guestVins = new HashMap<>();
     private boolean commandsEnabled;
 
@@ -91,8 +96,52 @@ public class BydApi {
         this.imeiMd5 = Crypto.md5Hex(username);
     }
 
+    private boolean hasTokens() {
+        return sessionCreatedAt > 0 && userId != null && !userId.isEmpty()
+                && signToken != null && !signToken.isEmpty()
+                && encryToken != null && !encryToken.isEmpty();
+    }
+
     public boolean isLoggedIn() {
-        return sessionCreatedAt > 0 && userId != null;
+        return hasTokens();
+    }
+
+    private boolean sessionExpiredByTtl() {
+        return hasTokens() && System.currentTimeMillis() - sessionCreatedAt > SESSION_TTL_MS;
+    }
+
+    /** Refresh tokens via /app/token/refresh; returns false when not possible. */
+    private boolean refreshTokens() {
+        if (refreshToken == null || refreshToken.isEmpty()) return false;
+        try {
+            long now = nowMs();
+            Map<String, Object> inner = innerBase(now, null, null);
+            inner.put("refreshToken", refreshToken);
+            Object out = postToken("/app/token/refresh", inner, now, null);
+            if (!(out instanceof Map)) return false;
+            Map<?, ?> m = (Map<?, ?>) out;
+            Object nt = m.get("newTokens");
+            Map<?, ?> t = (nt instanceof Map) ? (Map<?, ?>) nt : m;
+            String st = s(t.get("signToken"));
+            String et = s(t.get("encryToken"));
+            if (st.isEmpty() || et.isEmpty()) return false;
+            signToken = st;
+            encryToken = et;
+            String rt = s(t.get("refreshToken"));
+            if (!rt.isEmpty()) refreshToken = rt;
+            String uid = s(t.get("userId"));
+            if (!uid.isEmpty()) userId = uid;
+            sessionCreatedAt = System.currentTimeMillis();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Refresh the token pair when possible, otherwise do a full login. */
+    private void refreshOrRelogin() throws Exception {
+        if (refreshTokens()) return;
+        login();
     }
 
     public boolean commandsEnabled() {
@@ -350,30 +399,31 @@ public class BydApi {
 
     private Object authed(String endpoint, Map<String, Object> inner, String userType,
                           boolean vehicleEndpoint, String vin) throws Exception {
-        if (!isLoggedIn()) login();
+        if (!hasTokens()) {
+            login();
+        } else if (sessionExpiredByTtl()) {
+            // After a long time the server-side session is dead; refresh tokens
+            // (or re-login) before the request so buttons don't fail with 1008.
+            refreshOrRelogin();
+        }
         try {
             return postTokenWithUserType(endpoint, inner, userType, vehicleEndpoint, vin);
         } catch (ApiException e) {
-            if (SESSION_EXPIRED_CODES.contains(e.code)) {
-                login();
+            if (SESSION_EXPIRED_CODES.contains(e.code) || CODE_TOKEN_REFRESH.equals(e.code)) {
+                refreshOrRelogin();
                 Map<String, Object> fresh = freshInner(inner);
                 return postTokenWithUserType(endpoint, fresh, userType, vehicleEndpoint, vin);
             }
             if (e.code.equals(CODE_TIME_DIFF)) {
-                serverTimeOffsetMs += 0; // Date header already tracked; retry once
+                serverOffsetRetry();
                 Map<String, Object> fresh = freshInner(inner);
                 return postTokenWithUserType(endpoint, fresh, userType, vehicleEndpoint, vin);
             }
-            if (e.code.equals(CODE_TOKEN_REFRESH)) {
-                login();
-                Map<String, Object> fresh = freshInner(inner);
-                return postTokenWithUserType(endpoint, fresh, userType, vehicleEndpoint, vin);
-            }
-            // 1008 may mean an invalidated session on some regions. Probe by
-            // re-authenticating (rate limited) for reads, but never re-send a
-            // control trigger: the outcome of a possibly accepted command is unknown.
+            // 1008 can mean an invalidated session. Probe the account endpoint to
+            // distinguish a dead session from genuine busyness (pyBYD #104), then
+            // refresh/re-login and retry. Never re-send a control trigger blind.
             if (e.code.equals(CODE_BUSY) && !"/control/remoteControl".equals(endpoint)
-                    && recoverSessionOnce()) {
+                    && recoverBusySession()) {
                 Map<String, Object> fresh = freshInner(inner);
                 return postTokenWithUserType(endpoint, fresh, userType, vehicleEndpoint, vin);
             }
@@ -381,13 +431,46 @@ public class BydApi {
         }
     }
 
-    /** Re-login for session recovery, at most once per cooldown so 1008 bursts don't hammer. */
-    private boolean recoverSessionOnce() {
+    private void serverOffsetRetry() {
+        serverTimeOffsetMs += 0;
+    }
+
+    /**
+     * Probe whether a 1008 on a read endpoint means the session is dead.
+     * Returns true only when the session was recovered and the caller can retry.
+     */
+    private boolean recoverBusySession() {
         long now = System.currentTimeMillis();
-        if (now - lastRecoveryLoginAt < SESSION_RECOVERY_COOLDOWN_MS) return false;
-        lastRecoveryLoginAt = now;
+        if (now - lastBusyReauthAt < BUSY_REAUTH_COOLDOWN_MS) return false;
+        if (now - lastBusyProbeAt < BUSY_PROBE_COOLDOWN_MS) return false;
+        lastBusyProbeAt = now;
         try {
-            login();
+            long t = nowMs();
+            Map<String, Object> inner = innerBase(t, null, null);
+            postToken("/app/account/getAllListByUserId", inner, t, null);
+            // Account call worked: the session is alive, 1008 is genuine busyness.
+            return false;
+        } catch (ApiException pe) {
+            if (SESSION_EXPIRED_CODES.contains(pe.code) || CODE_TOKEN_REFRESH.equals(pe.code)
+                    || CODE_BUSY.equals(pe.code)) {
+                lastBusyReauthAt = now;
+                try {
+                    refreshOrRelogin();
+                    return true;
+                } catch (Exception ex) {
+                    return false;
+                }
+            }
+            return false;
+        } catch (Exception pe) {
+            return false;
+        }
+    }
+
+    /** Recover a session while polling results (read-only; the command is not re-sent). */
+    private boolean recoverSessionForPoll() {
+        try {
+            refreshOrRelogin();
             return true;
         } catch (Exception e) {
             return false;
@@ -654,6 +737,7 @@ public class BydApi {
         Map<String, Object> latest = result;
         boolean terminal = false;
         boolean outcomeUnknown = false;
+        boolean recovered = false;
         for (int i = 0; i < COMMAND_POLL_DELAYS_MS.length; i++) {
             Thread.sleep(COMMAND_POLL_DELAYS_MS[i]);
             Map<String, Object> pollInner = innerCommand(vin, commandType, null, pinHash, serial);
@@ -664,13 +748,12 @@ public class BydApi {
                 String ps = s(latest.get("requestSerial"));
                 if (!ps.isEmpty()) serial = ps;
             } catch (ApiException e) {
-                if (SESSION_EXPIRED_CODES.contains(e.code)) {
-                    if (recoverSessionOnce()) continue;
-                    outcomeUnknown = true;
-                    break;
-                }
-                if (CODE_BUSY.equals(e.code)) {
-                    if (recoverSessionOnce()) continue;
+                if (SESSION_EXPIRED_CODES.contains(e.code) || CODE_TOKEN_REFRESH.equals(e.code)
+                        || CODE_BUSY.equals(e.code)) {
+                    if (!recovered && recoverSessionForPoll()) {
+                        recovered = true;
+                        continue;
+                    }
                     outcomeUnknown = true;
                     break;
                 }

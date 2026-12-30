@@ -77,11 +77,16 @@ final class Notifier {
 
     /** Play the old remote-starter chirp for an alert, respecting silent mode and the sound toggle. */
     static void playAlertSound(Context c) {
+        playSound(c, R.raw.remote_start);
+    }
+
+    /** Play a short function-specific sound (respects the sound toggle and silent mode). */
+    static void playSound(Context c, int resId) {
         if (!Prefs.notifSound(c)) return;
         try {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
             if (am != null && am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return;
-            final MediaPlayer mp = MediaPlayer.create(c, R.raw.remote_start);
+            final MediaPlayer mp = MediaPlayer.create(c, resId);
             if (mp == null) return;
             mp.setAudioStreamType(AudioManager.STREAM_NOTIFICATION);
             mp.setOnCompletionListener(m -> {
@@ -93,6 +98,28 @@ final class Notifier {
             mp.start();
         } catch (Exception ignored) {
         }
+    }
+
+    /** Command result notification (silent channel; the function sound is played separately). */
+    static void alertWithSound(Context c, int id, String title, String text, int soundRes) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        ensureChannels(c);
+        if (canAlert(c)) {
+            try {
+                Notification n = new Notification.Builder(c, CH_ALERTS_SILENT)
+                        .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+                        .setContentTitle(title)
+                        .setContentText(text)
+                        .setStyle(new Notification.BigTextStyle().bigText(text))
+                        .setContentIntent(openApp(c))
+                        .setAutoCancel(true)
+                        .build();
+                nm.notify(id, n);
+            } catch (Exception ignored) {
+            }
+        }
+        playSound(c, soundRes);
     }
 
     /** True when an alert posted now would actually reach the user. */

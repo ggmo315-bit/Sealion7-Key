@@ -224,12 +224,31 @@ public class ProximityService extends Service {
      * the single ongoing status notification and play the remote-starter chirp.
      */
     private boolean notifyAlert(String title, String text) {
+        return notifyAlert(title, text, R.raw.remote_start);
+    }
+
+    private boolean notifyAlert(String title, String text, int soundRes) {
         if (!Notifier.canAlert(this)) return false;
         alertCount++;
         lastAlertText = title + ": " + text + " (" + timeStr(System.currentTimeMillis()) + ")";
-        Notifier.playAlertSound(this);
+        Notifier.playSound(this, soundRes);
         refreshStatusNotification();
         return true;
+    }
+
+    /**
+     * Report a command result from the UI (even when the screen is off, the single status
+     * notification shows what happened and the matching sound plays).
+     */
+    public static void announceCommand(Context c, String text, int soundRes) {
+        ProximityService s = instance;
+        if (s != null && running) {
+            s.lastAlertText = "최근 동작: " + text + " (" + s.timeStr(System.currentTimeMillis()) + ")";
+            s.refreshStatusNotification();
+            Notifier.playSound(c, soundRes);
+        } else {
+            Notifier.alertWithSound(c, Notifier.ID_CMD, "씨라이언7 리모컨", text, soundRes);
+        }
     }
 
     private String configSignature() {
@@ -659,7 +678,7 @@ public class ProximityService extends Service {
                 if (!r.success) {
                     Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 해제 실패");
                     notifyAlert("근접 자동 잠금 해제 실패",
-                            r.message == null ? "차량이 응답하지 않았어요" : r.message);
+                            r.message == null ? "차량이 응답하지 않았어요" : r.message, R.raw.snd_fail);
                     return;
                 }
                 if (Prefs.proxAutoAirOn(this) && stillValid(gen, eventDry, eventAtMs)) {
@@ -671,7 +690,7 @@ public class ProximityService extends Service {
                 Prefs.setLastUnlock(this, now);
                 Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 해제 완료");
                 if (Prefs.notifCmd(this)) {
-                    notifyAlert("근접 자동", "문 잠금 해제 (" + timeStr(now) + ")");
+                    notifyAlert("근접 자동", "문 잠금 해제 (" + timeStr(now) + ")", R.raw.snd_unlock);
                 }
             } else {
                 BydApi.CommandResult r = command("LOCKDOOR", null);
@@ -689,7 +708,7 @@ public class ProximityService extends Service {
                             + (lostSignal ? " (신호 소실)" : ""));
                     notifyAlert("근접 자동 잠금 실패",
                             (r.message == null ? "차량이 응답하지 않았어요" : r.message)
-                                    + (lostSignal ? " — 신호가 끊긴 상태였어요. 잠금 상태를 확인해 주세요." : ""));
+                                    + (lostSignal ? " — 신호가 끊긴 상태였어요. 잠금 상태를 확인해 주세요." : ""), R.raw.snd_fail);
                     return;
                 }
                 if (Prefs.proxAutoAirOff(this) && stillValid(gen, eventDry, eventAtMs)) {
@@ -705,7 +724,7 @@ public class ProximityService extends Service {
                     notifyAlert("근접 자동 잠금",
                             "차 신호가 끊겨 잠금을 보냈어요 (" + timeStr(now) + "). 잠금 상태를 한 번 확인해 주세요.");
                 } else if (Prefs.notifCmd(this)) {
-                    notifyAlert("근접 자동", "문 잠금 (" + timeStr(now) + ")");
+                    notifyAlert("근접 자동", "문 잠금 (" + timeStr(now) + ")", R.raw.snd_lock);
                 }
             }
         } catch (BydApi.ApiException e) {

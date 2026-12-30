@@ -1941,8 +1941,37 @@ public class MainActivity extends Activity {
                 Prefs.appendAction(this, timeStr(now) + " " + name + " 완료");
             }
             setResult(text);
+            announceResult(text, anyFail, types);
             refreshStatusNow();
         });
+    }
+
+    private int soundForCommand(String type) {
+        if (type == null) return R.raw.remote_start;
+        switch (type) {
+            case "LOCKDOOR": return R.raw.snd_lock;
+            case "OPENDOOR": return R.raw.snd_unlock;
+            case "OPENAIR": return R.raw.snd_air_on;
+            case "CLOSEAIR": return R.raw.snd_air_off;
+            case "VENTILATIONHEATING": return R.raw.snd_seat;
+            case "CLOSEWINDOW": case "OPENWINDOW": return R.raw.snd_window;
+            case "OPENTRUNK": case "CLOSETRUNK": return R.raw.snd_trunk;
+            case "FLASHLIGHTNOWHISTLE": return R.raw.snd_hazard;
+            case "FINDCAR": return R.raw.snd_find;
+            default: return R.raw.remote_start;
+        }
+    }
+
+    private void announceResult(String text, boolean anyFail, String[] types) {
+        int res;
+        if (anyFail) {
+            res = R.raw.snd_fail;
+        } else if (types != null && types.length > 0) {
+            res = soundForCommand(types[types.length - 1]);
+        } else {
+            res = R.raw.remote_start;
+        }
+        ProximityService.announceCommand(this, text, res);
     }
 
     private static String outcomeText(CommandSequence.Outcome o) {

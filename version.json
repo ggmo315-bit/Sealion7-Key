@@ -1,7 +1,7 @@
 {
-  "versionCode": 21,
-  "versionName": "0.9.3",
+  "versionCode": 22,
+  "versionName": "0.9.4",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "공조 버튼 안에 온도 표시 정리, 공조 버튼 길게 눌러 온도·지속시간·공기 설정 창"
+  "notes": "장시간 사용 후 세션 자동 갱신(토큰 리프레시·1008 복구), 기능별 확인음, 화면 없이도 결과 알림 표시"
 }
