@@ -711,7 +711,15 @@ public class MainActivity extends Activity {
 
         Object mil = firstVal(rt, "totalMileage", "totalMileageV2");
         String ms = fmtNum(mil);
-        if (hyMileage != null) hyMileage.setText(ms.isEmpty() ? "—" : String.format(Locale.US, "%,d", (long) Double.parseDouble(ms)) + "km");
+        String mileageText = "—";
+        if (!ms.isEmpty()) {
+            try {
+                mileageText = String.format(Locale.US, "%,d", Math.round(Double.parseDouble(ms))) + "km";
+            } catch (Exception e) {
+                mileageText = ms + "km";
+            }
+        }
+        if (hyMileage != null) hyMileage.setText(mileageText);
         String c50 = fmtNum(firstVal(rt, "recent50kmEnergy", "recent50KmEnergy"));
         if (hyCons50 != null) hyCons50.setText(c50.isEmpty() ? "—" : c50 + " kWh/100km");
         String ct = fmtNum(firstVal(rt, "totalConsumption", "totalEnergy", "energyConsumption"));
@@ -881,8 +889,9 @@ public class MainActivity extends Activity {
         }
         if (dashBox != null && headerRow != null && tileGrid != null && statusBox != null && resultView != null) {
             dashBox.removeAllViews();
+            // Detach children first: statsCard/statusView move between statusBox and dashBox by mode.
+            if (statusBox != null) statusBox.removeAllViews();
             if (!hyundai && statsCard != null && statusView != null && statusBox != null) {
-                statusBox.removeAllViews();
                 statusBox.addView(statsCard, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 statusBox.addView(statusView, new LinearLayout.LayoutParams(

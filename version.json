@@ -1,7 +1,7 @@
 {
-  "versionCode": 42,
-  "versionName": "0.9.24",
+  "versionCode": 43,
+  "versionName": "0.9.25",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "현기 모드: 홈에 빠른 제어 버튼 이동, 제어 탭에 전체 기능 4열 버튼 나열, 상태 탭 항목별 상태 카드"
+  "notes": "현기 모드 전환 시 화면 요소 중복 부착으로 종료되던 오류 수정"
 }
