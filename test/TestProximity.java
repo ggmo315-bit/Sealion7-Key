@@ -116,6 +116,20 @@ public class TestProximity {
         check(strong(l5, tt, OPEN, LOCK, CONFIRM, GRACE, false) == ProximityLogic.ACTION_UNLOCK,
                 "after silent far, approach unlocks");
 
+        // 8) weak signal after a long silence must not reuse the old strong average
+        ProximityLogic l6 = new ProximityLogic();
+        t = 30000;
+        l6.onScanStart(t);
+        for (int i = 0; i < 10; i++) l6.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
+        t += ProximityLogic.UNLOCK_COOLDOWN_MS;
+        tt[0] = t;
+        check(strong(l6, tt, OPEN, LOCK, CONFIRM, GRACE, false) == ProximityLogic.ACTION_UNLOCK, "setup near again");
+        t = tt[0] + LOST + 100;
+        check(l6.onWatchdog(t, LOST, GRACE, false) == ProximityLogic.ACTION_LOCK, "silence locks");
+        t += ProximityLogic.UNLOCK_COOLDOWN_MS + 1000;
+        check(l6.onRssi(-85, t, OPEN, LOCK, CONFIRM, GRACE, false) == ProximityLogic.ACTION_NONE,
+                "weak signal after silence does not unlock");
+
         System.out.println("ALL PROXIMITY OK");
     }
 }

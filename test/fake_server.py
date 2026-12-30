@@ -38,7 +38,7 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/cmdcount':
             counts = getattr(self.server, 'cmd_counts', {})
-            b = json.dumps({"counts": counts}).encode()
+            b = json.dumps({"counts": counts, "logins": getattr(self.server, 'login_counts', {})}).encode()
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(b)))
@@ -56,6 +56,11 @@ class H(BaseHTTPRequestHandler):
         path = self.path
         if path == '/app/account/login':
             assert outer['functionType'] == 'pwdLogin', outer
+            logins = self.server.login_counts
+            logins[outer['identifier']] = logins.get(outer['identifier'], 0) + 1
+            if outer['identifier'] == 'wrong@example.com':
+                self.reply({"code": "3002", "message": "bad password (test)"})
+                return
             # verify checkcode
             cc = outer.pop('checkcode')
             assert compute_checkcode(outer) == cc, 'checkcode mismatch'
@@ -126,6 +131,11 @@ class H(BaseHTTPRequestHandler):
                 data = {"requestSerial": "C1", "controlState": 0}
             self.reply({"code": "0", "respondData": aes_encrypt_hex(json.dumps(data), content_key)})
         elif path == '/control/remoteControlResult':
+            ct = inner.get('commandType')
+            if self.server.poll_drops.get(ct, 0) > 0:
+                self.server.poll_drops[ct] -= 1
+                self.close_connection = True  # drop the connection without a reply
+                return
             if getattr(self.server, 'poll_expired_left', 0) > 0:
                 self.server.poll_expired_left -= 1
                 self.reply({"code": "1002", "message": "session expired (test)"})
@@ -140,4 +150,7 @@ if __name__ == '__main__':
     srv = HTTPServer(('127.0.0.1', port), H)
     srv.poll_expired_left = int(os.environ.get('POLL_EXPIRED_ONCE', '0'))
     srv.cmd_counts = {}
+    srv.login_counts = {}
+    # A client may silently retry a dropped POST once, so 2 drops = 1 visible error.
+    srv.poll_drops = {'FINDCAR': 1000, 'CLOSETRUNK': 2}
     srv.serve_forever()

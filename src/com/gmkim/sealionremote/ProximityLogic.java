@@ -97,6 +97,9 @@ final class ProximityLogic {
     int onWatchdog(long now, long lostMs, long graceMs, boolean snooze) {
         if (lostMs <= 0 || lastScanAt == 0) return ACTION_NONE;
         if (now - lastScanAt < lostMs) return ACTION_NONE;
+        // Forget the old average: otherwise the first weak packet after a long silence
+        // is blended with the strong pre-silence value and could unlock from afar.
+        smoothed = Float.NaN;
         if (state == STATE_UNKNOWN) {
             state = STATE_FAR;
             farSince = 0;

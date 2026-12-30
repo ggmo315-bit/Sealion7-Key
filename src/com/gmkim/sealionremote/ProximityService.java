@@ -48,13 +48,22 @@ public class ProximityService extends Service {
     public static volatile int alertCount = 0;
     public static volatile String lastAlertText = "";
     /** Latest good status snapshot, shared with the app screen in the same process. */
-    public static volatile Map<String, Object> lastStatus;
+    private static volatile Map<String, Object> lastStatus;
+    public static volatile long lastStatusAtMs = 0;
+    private static final long STATUS_MAX_AGE_MS = 5L * 60L * 1000L;
+
+    /** The shared snapshot, or null when it is too old to be shown as the current state. */
+    public static Map<String, Object> recentStatus() {
+        return System.currentTimeMillis() - lastStatusAtMs <= STATUS_MAX_AGE_MS ? lastStatus : null;
+    }
 
     /** Live instance, used only to invalidate an in-flight session on logout/demo. */
     private static volatile ProximityService instance;
 
-    /** A queued proximity action older than this is never sent. */
-    private static final long EVENT_MAX_AGE_MS = 15000L;
+    /** A queued unlock older than this is never sent. */
+    private static final long UNLOCK_MAX_AGE_MS = 15000L;
+    /** Locks may wait longer behind a slow request: dropping one leaves the car open. */
+    private static final long LOCK_MAX_AGE_MS = 120000L;
     private static final long WATCHDOG_INTERVAL_MS = 5000L;
 
     private HandlerThread bleThread, netThread;
@@ -193,6 +202,8 @@ public class ProximityService extends Service {
 
     /** Drop the logged-in session and any queued proximity action (logout, demo, account change). */
     public static void invalidateSession() {
+        lastStatus = null;
+        lastStatusAtMs = 0;
         ProximityService s = instance;
         if (s == null) return;
         s.api = null;
@@ -334,7 +345,7 @@ public class ProximityService extends Service {
      */
     private BydApi.CommandResult command(String type, Map<String, Object> params) throws Exception {
         ensureSession();
-        if (!api.commandsEnabled()) api.verifyControlPassword(vin, pinHash);
+        if (!api.commandsEnabled()) PinGuard.verify(this, api, vin, pinHash);
         return api.command(vin, type, params, pinHash);
     }
 
@@ -368,7 +379,10 @@ public class ProximityService extends Service {
         try {
             ensureSession();
             Map<String, Object> rt = api.realtime(vin, energyType);
-            if (BydApi.isRealtimeReady(rt)) lastStatus = rt;
+            if (BydApi.isRealtimeReady(rt)) {
+                lastStatus = rt;
+                lastStatusAtMs = System.currentTimeMillis();
+            }
             updateStatusLine("● 실행 중 · " + formatLine(rt));
             if (Prefs.notifAlerts(this)) evaluateAlerts(rt);
         } catch (Exception e) {
@@ -661,18 +675,29 @@ public class ProximityService extends Service {
     }
 
     /** Re-check right before sending that this event still matches the current settings. */
-    private boolean stillValid(int gen, boolean eventDry, long eventAtMs) {
+    private boolean stillValid(int gen, boolean eventDry) {
         if (gen != actionGen.get()) return false;
         if (!Prefs.proxEnabled(this)) return false;
         if (Prefs.proxDryRun(this) != eventDry) return false;
         if (!Prefs.hasAccount(this)) return false;
-        if (System.currentTimeMillis() - eventAtMs > EVENT_MAX_AGE_MS) return false;
         return true;
     }
 
     private void doProximityAction(boolean approaching, int gen, boolean eventDry,
                                    long eventAtMs, boolean lostSignal) {
-        if (!stillValid(gen, eventDry, eventAtMs)) return;
+        if (!stillValid(gen, eventDry)) return;
+        long startedAt = System.currentTimeMillis();
+        if (startedAt - eventAtMs > (approaching ? UNLOCK_MAX_AGE_MS : LOCK_MAX_AGE_MS)) {
+            Prefs.appendAction(this, timeStr(startedAt) + " 근접 자동 " + (approaching ? "잠금 해제" : "잠금")
+                    + " 미실행 (이전 요청 지연)");
+            if (!approaching) {
+                notifyAlert("근접 자동 잠금을 보내지 못했어요",
+                        "이전 요청이 오래 걸렸어요. 차 문 잠금을 확인해 주세요.", R.raw.snd_fail);
+            }
+            return;
+        }
+        // The user may have paused auto-lock while this event was waiting.
+        if (!approaching && Prefs.proxSnoozeUntil(this) > startedAt) return;
         if (eventDry) {
             long now = System.currentTimeMillis();
             String t = timeStr(now);
@@ -700,7 +725,7 @@ public class ProximityService extends Service {
                             r.message == null ? "차량이 응답하지 않았어요" : r.message, R.raw.snd_fail);
                     return;
                 }
-                if (Prefs.proxAutoAirOn(this) && stillValid(gen, eventDry, eventAtMs)) {
+                if (Prefs.proxAutoAirOn(this) && stillValid(gen, eventDry)) {
                     try {
                         command("OPENAIR", climateParams());
                     } catch (Exception ignored) {
@@ -730,7 +755,7 @@ public class ProximityService extends Service {
                                     + (lostSignal ? " — 신호가 끊긴 상태였어요. 잠금 상태를 확인해 주세요." : ""), R.raw.snd_fail);
                     return;
                 }
-                if (Prefs.proxAutoAirOff(this) && stillValid(gen, eventDry, eventAtMs)) {
+                if (Prefs.proxAutoAirOff(this) && stillValid(gen, eventDry)) {
                     try {
                         command("CLOSEAIR", null);
                     } catch (Exception ignored) {

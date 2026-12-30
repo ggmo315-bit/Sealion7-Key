@@ -12,13 +12,17 @@ public class TestSequence {
     }
 
     static int cmdCount(String type) throws Exception {
+        return count("counts", type);
+    }
+
+    static int count(String group, String type) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:18999/cmdcount").openConnection();
         InputStream is = c.getInputStream();
         byte[] buf = new byte[4096];
         int n = is.read(buf);
         String text = new String(buf, 0, n, "UTF-8");
         Object o = Json.parse(text);
-        Object counts = ((Map<?, ?>) o).get("counts");
+        Object counts = ((Map<?, ?>) o).get(group);
         if (!(counts instanceof Map)) return 0;
         Object v = ((Map<?, ?>) counts).get(type);
         return v == null ? 0 : (int) Double.parseDouble(String.valueOf(v));
@@ -67,6 +71,27 @@ public class TestSequence {
         resOnly.put("result", 0);
         check(BydApi.controlStatus(resOnly) == BydApi.CTRL_UNKNOWN, "result-only is unknown");
         check(BydApi.isControlReady(resOnly), "result-only stops polling");
+
+        // 4) connection dropped while polling: never "failed", never re-sent
+        BydApi.CommandResult d = api.command(vin, "FINDCAR", null, pin);
+        check(!d.success && d.unknown, "dropped poll connection reports unknown result");
+        check(cmdCount("FINDCAR") == 1, "FINDCAR transmitted exactly once");
+        check(api.command(vin, "CLOSETRUNK", null, pin).success, "short poll outage still ends in success");
+        check(cmdCount("CLOSETRUNK") == 1, "CLOSETRUNK transmitted exactly once");
+
+        // 5) a refused password is sent once, not on every background refresh
+        for (int i = 0; i < 4; i++) {
+            BydApi bad = new BydApi("wrong@example.com", "nope");
+            bad.baseUrl = "http://127.0.0.1:18999";
+            try {
+                bad.login();
+                check(false, "wrong password must fail");
+            } catch (BydApi.ApiException e) {
+                check(e.code.equals("3002"), "wrong password -> 3002 (#" + i + ")");
+            }
+            if (i == 2) BydApi.clearRejectedLogin(); // user presses login again
+        }
+        check(count("logins", "wrong@example.com") == 2, "server saw 2 attempts: first + manual retry");
 
         System.out.println("ALL SEQUENCE OK");
     }
