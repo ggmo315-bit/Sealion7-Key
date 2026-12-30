@@ -1,0 +1,171 @@
+package com.gmkim.sealionremote;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.media.RingtoneManager;
+import android.net.Uri;
+import android.os.Build;
+
+/** Notification channels and builders (status foreground notification + alerts). */
+final class Notifier {
+
+    static final String CH_STATUS = "status";
+    static final String CH_ALERTS = "alerts";
+    static final String CH_ALERTS_SOUND = "alerts_sound";
+    static final String CH_ALERTS_STARTER = "alerts_starter";
+    static final String CH_ALERTS_SILENT = "alerts_silent";
+
+    static final int ID_STATUS = 1;
+    static final int ID_ALERT = 2;
+    static final int ID_CMD = 3;
+    static final int ID_ALERT_DOOR = 4;
+    static final int ID_ALERT_BATTERY = 5;
+    static final int ID_ALERT_PROX = 6;
+
+    private Notifier() {
+    }
+
+    static void ensureChannels(Context c) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        if (nm.getNotificationChannel(CH_STATUS) == null) {
+            NotificationChannel st = new NotificationChannel(CH_STATUS, "백그라운드 상태", NotificationManager.IMPORTANCE_LOW);
+            st.setShowBadge(false);
+            st.setSound(null, null);
+            nm.createNotificationChannel(st);
+        }
+        if (nm.getNotificationChannel(CH_ALERTS_SOUND) == null) {
+            NotificationChannel na = new NotificationChannel(CH_ALERTS_SOUND, "경고·잠금 알림 (소리)", NotificationManager.IMPORTANCE_HIGH);
+            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+            AudioAttributes aa = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            na.setSound(uri, aa);
+            na.enableVibration(true);
+            nm.createNotificationChannel(na);
+        }
+        if (nm.getNotificationChannel(CH_ALERTS_STARTER) == null) {
+            NotificationChannel na = new NotificationChannel(CH_ALERTS_STARTER, "경고·잠금 알림 (원격시동기 소리)", NotificationManager.IMPORTANCE_HIGH);
+            Uri uri = Uri.parse("android.resource://" + c.getPackageName() + "/" + R.raw.remote_start);
+            AudioAttributes aa = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            na.setSound(uri, aa);
+            na.enableVibration(true);
+            nm.createNotificationChannel(na);
+        }
+        if (nm.getNotificationChannel(CH_ALERTS_SILENT) == null) {
+            NotificationChannel ns = new NotificationChannel(CH_ALERTS_SILENT, "경고·잠금 알림 (무음)", NotificationManager.IMPORTANCE_HIGH);
+            ns.setSound(null, null);
+            ns.enableVibration(false);
+            nm.createNotificationChannel(ns);
+        }
+    }
+
+    private static String alertChannel(Context c) {
+        return Prefs.notifSound(c) ? CH_ALERTS_STARTER : CH_ALERTS_SILENT;
+    }
+
+    /** Play the old remote-starter chirp for an alert, respecting silent mode and the sound toggle. */
+    static void playAlertSound(Context c) {
+        if (!Prefs.notifSound(c)) return;
+        try {
+            AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null && am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return;
+            final MediaPlayer mp = MediaPlayer.create(c, R.raw.remote_start);
+            if (mp == null) return;
+            mp.setAudioStreamType(AudioManager.STREAM_NOTIFICATION);
+            mp.setOnCompletionListener(m -> {
+                try {
+                    m.release();
+                } catch (Exception ignored) {
+                }
+            });
+            mp.start();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** True when an alert posted now would actually reach the user. */
+    static boolean canAlert(Context c) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return false;
+        if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return false;
+        NotificationChannel ch = nm.getNotificationChannel(alertChannel(c));
+        if (ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+        return true;
+    }
+
+    private static PendingIntent openApp(Context c) {
+        Intent i = new Intent(c, MainActivity.class);
+        i.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getActivity(c, 0, i, flags);
+    }
+
+    static Notification buildStatus(Context c, String text, boolean showClear) {
+        Notification.Builder b = new Notification.Builder(c, CH_STATUS)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+                .setContentTitle("씨라이언7 리모컨")
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setContentIntent(openApp(c))
+                .setOngoing(true)
+                .setOnlyAlertOnce(true);
+        if (showClear) {
+            Intent clear = new Intent(c, ProximityService.class);
+            clear.setAction(ProximityService.ACTION_CLEAR_ALERTS);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getService(c, 1, clear, flags);
+            b.addAction(new Notification.Action.Builder(
+                    android.R.drawable.ic_menu_close_clear_cancel, "알림 지우기", pi).build());
+        }
+        return b.build();
+    }
+
+    static void updateStatus(Context c, String text, boolean showClear) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        try {
+            nm.notify(ID_STATUS, buildStatus(c, text, showClear));
+        } catch (Exception ignored) {
+        }
+    }
+
+    static void updateStatus(Context c, String text) {
+        updateStatus(c, text, false);
+    }
+
+    /** Post an alert. Returns true only when it was actually delivered. */
+    static boolean alert(Context c, int id, String title, String text) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return false;
+        ensureChannels(c);
+        if (!canAlert(c)) return false;
+        try {
+            Notification n = new Notification.Builder(c, alertChannel(c))
+                    .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setStyle(new Notification.BigTextStyle().bigText(text))
+                    .setContentIntent(openApp(c))
+                    .setAutoCancel(true)
+                    .build();
+            nm.notify(id, n);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+}

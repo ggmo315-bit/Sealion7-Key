@@ -1,0 +1,114 @@
+package com.gmkim.sealionremote;
+
+/**
+ * Pure state machine for BLE proximity automation (approach → unlock, leave → lock).
+ *
+ * Safety rules (from the v0.7.0 review):
+ * - Starts in {@link #STATE_UNKNOWN}; it only unlocks after the car was confirmed far,
+ *   so restarting the service while standing next to the car never opens it.
+ * - Silence (watchdog) while near counts as leaving and locks the car; silence while
+ *   unknown just arms the "far" state. Bluetooth being off is handled by the caller
+ *   resetting to unknown, never as a departure.
+ * - A short cooldown after an automatic lock prevents lock/unlock flapping.
+ */
+final class ProximityLogic {
+
+    static final int STATE_UNKNOWN = 0;
+    static final int STATE_NEAR = 1;
+    static final int STATE_FAR = 2;
+
+    static final int ACTION_NONE = 0;
+    static final int ACTION_UNLOCK = 1;
+    static final int ACTION_LOCK = 2;
+
+    static final long UNLOCK_COOLDOWN_MS = 30000L;
+    private static final float ALPHA = 0.35f;
+
+    private int state = STATE_UNKNOWN;
+    private float smoothed = Float.NaN;
+    private long farSince = 0;
+    private long lastScanAt = 0;
+    private long lastUnlockAt = 0;
+    private long lastLockAt = 0;
+
+    int state() {
+        return state;
+    }
+
+    void resetToUnknown() {
+        state = STATE_UNKNOWN;
+        smoothed = Float.NaN;
+        farSince = 0;
+    }
+
+    /** Called when a scan starts: unknown again, silence counts from now. */
+    void onScanStart(long now) {
+        resetToUnknown();
+        lastScanAt = now;
+    }
+
+    void onScanStopped() {
+        resetToUnknown();
+        lastScanAt = 0;
+    }
+
+    /** Feed one BLE advertisement RSSI. Returns ACTION_*. */
+    int onRssi(int rssi, long now, int openTh, int lockTh, long confirmMs, long graceMs, boolean snooze) {
+        lastScanAt = now;
+        smoothed = Float.isNaN(smoothed) ? rssi : ALPHA * rssi + (1 - ALPHA) * smoothed;
+        if (smoothed >= openTh) {
+            farSince = 0;
+            if (state == STATE_FAR && (lastLockAt == 0 || now - lastLockAt >= UNLOCK_COOLDOWN_MS)) {
+                state = STATE_NEAR;
+                lastUnlockAt = now;
+                return ACTION_UNLOCK;
+            }
+            return ACTION_NONE;
+        }
+        if (smoothed <= lockTh) {
+            if (farSince == 0) farSince = now;
+            if (now - farSince < confirmMs) return ACTION_NONE;
+            farSince = 0;
+            if (state == STATE_UNKNOWN) {
+                // First departure after start: we never unlocked, but locking on
+                // leaving is always safe and keeps "leave → lock" working right away.
+                state = STATE_FAR;
+                if (snooze) return ACTION_NONE;
+                lastLockAt = now;
+                return ACTION_LOCK;
+            }
+            if (state == STATE_NEAR) {
+                if (now - lastUnlockAt < graceMs) return ACTION_NONE;
+                if (snooze) return ACTION_NONE;
+                state = STATE_FAR;
+                lastLockAt = now;
+                return ACTION_LOCK;
+            }
+            return ACTION_NONE;
+        }
+        farSince = 0;
+        return ACTION_NONE;
+    }
+
+    /**
+     * Periodic check for signal loss (no BLE advertisement for lostMs).
+     * Caller must not call this while Bluetooth is off or scanning failed.
+     */
+    int onWatchdog(long now, long lostMs, long graceMs, boolean snooze) {
+        if (lostMs <= 0 || lastScanAt == 0) return ACTION_NONE;
+        if (now - lastScanAt < lostMs) return ACTION_NONE;
+        if (state == STATE_UNKNOWN) {
+            state = STATE_FAR;
+            farSince = 0;
+            return ACTION_NONE;
+        }
+        if (state != STATE_NEAR) return ACTION_NONE;
+        if (now - lastUnlockAt < graceMs) return ACTION_NONE;
+        if (snooze) return ACTION_NONE;
+        state = STATE_FAR;
+        farSince = 0;
+        lastLockAt = now;
+        lastScanAt = now;
+        return ACTION_LOCK;
+    }
+}
