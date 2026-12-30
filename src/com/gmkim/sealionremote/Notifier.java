@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.media.ToneGenerator;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
@@ -86,9 +87,18 @@ final class Notifier {
         try {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
             if (am != null && am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return;
-            final MediaPlayer mp = MediaPlayer.create(c, resId);
-            if (mp == null) return;
-            mp.setAudioStreamType(AudioManager.STREAM_NOTIFICATION);
+            // Use AudioAttributes at creation time: calling setAudioStreamType() after
+            // MediaPlayer.create() (already prepared) throws IllegalStateException and
+            // silently kills the sound.
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            final MediaPlayer mp = MediaPlayer.create(c, resId, attrs, 0);
+            if (mp == null) {
+                fallbackTone();
+                return;
+            }
             mp.setOnCompletionListener(m -> {
                 try {
                     m.release();
@@ -96,6 +106,15 @@ final class Notifier {
                 }
             });
             mp.start();
+        } catch (Exception e) {
+            fallbackTone();
+        }
+    }
+
+    private static void fallbackTone() {
+        try {
+            ToneGenerator tg = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 70);
+            tg.startTone(ToneGenerator.TONE_PROP_BEEP, 80);
         } catch (Exception ignored) {
         }
     }

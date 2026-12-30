@@ -1,7 +1,7 @@
 {
-  "versionCode": 24,
-  "versionName": "0.9.6",
+  "versionCode": 25,
+  "versionName": "0.9.7",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "업데이트 확인을 GitHub API로 조회(캐시 지연 해소)·버전 비교 문구 개선"
+  "notes": "사운드 재생 수정(AudioAttributes 사용), 재생 실패 시 기본 삑 폴백"
 }
