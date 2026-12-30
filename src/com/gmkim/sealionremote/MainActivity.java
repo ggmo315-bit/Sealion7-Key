@@ -84,6 +84,9 @@ public class MainActivity extends Activity {
     private TextView proxStatusView;
     private Button simpleDashBtn;
     private TextView headerTitleView;
+    private LinearLayout hyundaiTabBar;
+    private final Button[] hyundaiTabBtns = new Button[3];
+    private int hyundaiTab = 0;
     private PullRefreshScrollView rootScroll;
     private static final int HY_BG = 0xFF090A0C;
     private static final int HY_CARD = 0xFF17191E;
@@ -457,11 +460,50 @@ public class MainActivity extends Activity {
         dashBox.addView(resultView);
     }
 
+    private void buildHyundaiTabBar() {
+        hyundaiTabBar = new LinearLayout(this);
+        hyundaiTabBar.setOrientation(LinearLayout.HORIZONTAL);
+        hyundaiTabBar.setPadding(0, dp(10), 0, dp(4));
+        String[] names = {"홈", "제어", "상태"};
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            Button b = new Button(this);
+            b.setAllCaps(false);
+            b.setText(names[i]);
+            b.setTextSize(14f);
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
+            b.setPadding(0, dp(8), 0, dp(8));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            hyundaiTabBar.addView(b, lp);
+            hyundaiTabBtns[i] = b;
+        }
+        refreshHyundaiTabBar();
+    }
+
+    private void refreshHyundaiTabBar() {
+        for (int i = 0; i < 3; i++) {
+            Button b = hyundaiTabBtns[i];
+            if (b == null) continue;
+            final int idx = i;
+            boolean active = hyundaiTab == idx;
+            b.setBackground(roundBg(active ? 0xFF222B3A : 0x00000000, 14f));
+            b.setTextColor(active ? HY_ACCENT : HY_MUTED);
+            b.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            b.setOnClickListener(v -> {
+                hyundaiTab = idx;
+                applyUiMode();
+            });
+        }
+    }
+
     private void cycleUiMode() {
         int m = Prefs.uiMode(this);
         int next = m == Prefs.MODE_STANDARD ? Prefs.MODE_SIMPLE
                 : (m == Prefs.MODE_SIMPLE ? Prefs.MODE_HYUNDAI : Prefs.MODE_STANDARD);
         Prefs.setUiMode(this, next);
+        if (next == Prefs.MODE_HYUNDAI) hyundaiTab = 0;
         updateSettingLabels();
         applyUiMode();
     }
@@ -521,8 +563,17 @@ public class MainActivity extends Activity {
             statTempVal.setTextColor(hyundai ? HY_TXT : TXT);
         }
         if (statusView != null) {
-            statusView.setTextSize(simple ? 11.5f : 12.5f);
-            statusView.setTextColor(hyundai ? HY_MUTED : MUTED);
+            statusView.setTextSize(simple ? 11.5f : (hyundai ? 13.5f : 12.5f));
+            statusView.setTextColor(hyundai ? HY_TXT : MUTED);
+            if (hyundai) {
+                statusView.setBackground(roundBg(HY_CARD, 20f));
+                statusView.setPadding(dp(14), dp(14), dp(14), dp(14));
+                statusView.setLineSpacing(dp(3), 1f);
+            } else {
+                statusView.setBackground(null);
+                statusView.setPadding(dp(2), dp(6), dp(2), dp(2));
+                statusView.setLineSpacing(dp(2), 1f);
+            }
         }
         if (resultView != null) {
             resultView.setTextSize(simple ? 15f : 14f);
@@ -533,8 +584,8 @@ public class MainActivity extends Activity {
                 statsCard.setBackground(null);
                 statsCard.setPadding(dp(2), dp(4), dp(2), dp(2));
             } else if (hyundai) {
-                statsCard.setBackground(null);
-                statsCard.setPadding(dp(2), dp(2), dp(2), dp(6));
+                statsCard.setBackground(roundBg(HY_CARD, 22f));
+                statsCard.setPadding(dp(8), dp(16), dp(8), dp(16));
             } else {
                 statsCard.setBackground(roundBg(SURFACE, 16f));
                 statsCard.setPadding(dp(4), dp(12), dp(4), dp(12));
@@ -545,8 +596,8 @@ public class MainActivity extends Activity {
                 statusBox.setBackground(roundBg(SURFACE, 12f));
                 statusBox.setPadding(dp(8), dp(6), dp(8), dp(8));
             } else if (hyundai) {
-                statusBox.setBackground(roundBg(HY_CARD, 22f));
-                statusBox.setPadding(dp(14), dp(14), dp(14), dp(12));
+                statusBox.setBackground(null);
+                statusBox.setPadding(0, 0, 0, 0);
             } else {
                 statusBox.setBackground(null);
                 statusBox.setPadding(0, 0, 0, 0);
@@ -554,19 +605,49 @@ public class MainActivity extends Activity {
         }
         if (dashBox != null && headerRow != null && tileGrid != null && statusBox != null && resultView != null) {
             dashBox.removeAllViews();
+            if (!hyundai && statsCard != null && statusView != null && statusBox != null) {
+                statusBox.removeAllViews();
+                statusBox.addView(statsCard, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                statusBox.addView(statusView, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
             dashBox.addView(headerRow);
             if (simple) {
                 dashBox.addView(tileGrid);
                 dashBox.addView(statusBox);
                 dashBox.addView(resultView);
             } else if (hyundai) {
-                if (bgIndicator != null) dashBox.addView(bgIndicator);
-                dashBox.addView(statusBox);
-                if (tempRow != null) dashBox.addView(tempRow);
-                if (tileHintView != null) dashBox.addView(tileHintView);
-                dashBox.addView(tileGrid);
-                if (autoRow != null) dashBox.addView(autoRow);
-                dashBox.addView(resultView);
+                if (hyundaiTabBar == null) buildHyundaiTabBar();
+                refreshHyundaiTabBar();
+                dashBox.addView(hyundaiTabBar);
+                if (hyundaiTab == 0) {
+                    if (bgIndicator != null) dashBox.addView(bgIndicator);
+                    if (statsCard != null) {
+                        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        slp.topMargin = dp(10);
+                        dashBox.addView(statsCard, slp);
+                    }
+                    if (tempRow != null) {
+                        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        tlp.topMargin = dp(12);
+                        dashBox.addView(tempRow, tlp);
+                    }
+                } else if (hyundaiTab == 1) {
+                    if (tileHintView != null) dashBox.addView(tileHintView);
+                    dashBox.addView(tileGrid);
+                    if (autoRow != null) dashBox.addView(autoRow);
+                    dashBox.addView(resultView);
+                } else {
+                    if (statusView != null) {
+                        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        slp.topMargin = dp(10);
+                        dashBox.addView(statusView, slp);
+                    }
+                }
             } else {
                 if (bgIndicator != null) dashBox.addView(bgIndicator);
                 dashBox.addView(statusBox);
