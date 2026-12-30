@@ -1,7 +1,7 @@
 {
-  "versionCode": 34,
-  "versionName": "0.9.16",
+  "versionCode": 35,
+  "versionName": "0.9.17",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "설정 메뉴를 5개 카테고리(차량 제어·화면/사용·알림/소리·근접 자동화·계정/앱)로 분류"
+  "notes": "근접 자동 출차 시 핸들 열선 켜기 옵션 추가(핸들 열선은 차량상 on/off만 지원)"
 }
