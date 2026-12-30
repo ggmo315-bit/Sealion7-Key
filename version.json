@@ -1,8 +1,8 @@
 {
-  "versionCode": 51,
-  "versionName": "0.9.33",
+  "versionCode": 52,
+  "versionName": "0.9.34",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "근접 자동 잠금 안정화(절전 중 신호 소실 감지, 잠금 재시도), 상시 알림에 명령 버튼 추가",
-  "apkSha": "ae479150fffe6e662a8b30455c237ba715e86555"
+  "notes": "알림 버튼 이름 구분, 알림에 근접 자동화 상태 표시, 근접 자동화 시작 조건 보완",
+  "apkSha": "414301801884d4b0b86eb6f6bff330a3dfdcc9ea"
 }
