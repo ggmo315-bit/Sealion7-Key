@@ -1120,6 +1120,20 @@ public class MainActivity extends Activity {
         updateBtn = smallButton("", v -> checkForUpdate());
         settingsBox.addView(settingRow("업데이트 (GitHub)", updateBtn));
 
+        settingsBox.addView(settingRow("소리 테스트", smallButton("재생", v -> {
+            if (!Prefs.notifSound(this)) {
+                setResult("알림음 설정이 꺼져 있어 소리가 나지 않아요 (설정 → 알림음 켜짐으로)");
+                return;
+            }
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am != null && am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) {
+                setResult("폰이 무음/진동 모드라 소리가 나지 않아요");
+                return;
+            }
+            Notifier.playSound(this, R.raw.snd_lock);
+            setResult("소리 테스트 재생 — 안 들리면 알림 볼륨을 확인해 주세요");
+        })));
+
         settingsBox.addView(settingRow("버튼 배치 초기화", smallButton("초기화", v -> {
             Prefs.resetTileLayout(this);
             Prefs.resetMacroActions(this);

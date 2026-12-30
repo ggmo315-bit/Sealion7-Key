@@ -111,6 +111,12 @@ final class Notifier {
         }
     }
 
+    static boolean isSoundAllowed(Context c) {
+        if (!Prefs.notifSound(c)) return false;
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        return am == null || am.getRingerMode() == AudioManager.RINGER_MODE_NORMAL;
+    }
+
     private static void fallbackTone() {
         try {
             ToneGenerator tg = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 70);

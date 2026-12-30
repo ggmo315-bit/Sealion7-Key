@@ -1,7 +1,7 @@
 {
-  "versionCode": 25,
-  "versionName": "0.9.7",
+  "versionCode": 26,
+  "versionName": "0.9.8",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "사운드 재생 수정(AudioAttributes 사용), 재생 실패 시 기본 삑 폴백"
+  "notes": "설정에 소리 테스트 버튼 추가(무음/알림음 꺼짐 안내), 사운드 재생 수정 포함"
 }
