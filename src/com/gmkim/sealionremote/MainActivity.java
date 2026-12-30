@@ -596,13 +596,6 @@ public class MainActivity extends Activity {
         hyTrunk = hv(); addHyundaiRow(c1, "트렁크", hyTrunk);
         hyundaiStatusRoot.addView(c1);
 
-        // System indicators card
-        LinearLayout c2 = hyundaiCard();
-        hyDotCharge = addHyundaiSystemRow(c2, "충전 시스템");
-        hyDotEpb = addHyundaiSystemRow(c2, "주차 브레이크 시스템");
-        hyDotAbs = addHyundaiSystemRow(c2, "브레이크 잠김 방지 시스템(ABS)");
-        hyundaiStatusRoot.addView(c2);
-
         // Mileage / consumption card
         LinearLayout c3 = hyundaiCard();
         LinearLayout mrow = new LinearLayout(this);
@@ -704,10 +697,6 @@ public class MainActivity extends Activity {
         if (hyWindow != null) hyWindow.setText("모두 닫힘".equals(win) ? "닫기" : ("일부 미확인".equals(win) ? "미확인" : win));
         long trunk = BydApi.lng(firstVal(rt, "trunkLid", "backCover"));
         if (hyTrunk != null) hyTrunk.setText(trunk == 0 ? "닫기" : (trunk == 1 ? "열림" : "미확인"));
-
-        setDot(hyDotCharge, firstVal(rt, "chargingSystem", "chargeSystem"));
-        setDotNormal(hyDotEpb, firstVal(rt, "epb", "epbState"), 1);
-        setDot(hyDotAbs, firstVal(rt, "abs", "absWarning"));
 
         Object mil = firstVal(rt, "totalMileage", "totalMileageV2");
         String ms = fmtNum(mil);
