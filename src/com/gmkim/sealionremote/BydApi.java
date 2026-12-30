@@ -410,20 +410,30 @@ public class BydApi {
             return postTokenWithUserType(endpoint, inner, userType, vehicleEndpoint, vin);
         } catch (ApiException e) {
             if (SESSION_EXPIRED_CODES.contains(e.code) || CODE_TOKEN_REFRESH.equals(e.code)) {
-                refreshOrRelogin();
-                Map<String, Object> fresh = freshInner(inner);
-                return postTokenWithUserType(endpoint, fresh, userType, vehicleEndpoint, vin);
+                try {
+                    refreshOrRelogin();
+                    Map<String, Object> fresh = freshInner(inner);
+                    return postTokenWithUserType(endpoint, fresh, userType, vehicleEndpoint, vin);
+                } catch (ApiException e2) {
+                    if (SESSION_EXPIRED_CODES.contains(e2.code) || CODE_TOKEN_REFRESH.equals(e2.code)
+                            || CODE_BUSY.equals(e2.code)) {
+                        // Token refresh may return tokens the server still rejects; fall back to full login.
+                        login();
+                        return postTokenWithUserType(endpoint, freshInner(inner), userType, vehicleEndpoint, vin);
+                    }
+                    throw e2;
+                }
             }
             if (e.code.equals(CODE_TIME_DIFF)) {
                 serverOffsetRetry();
                 Map<String, Object> fresh = freshInner(inner);
                 return postTokenWithUserType(endpoint, fresh, userType, vehicleEndpoint, vin);
             }
-            // 1008 can mean an invalidated session. Probe the account endpoint to
-            // distinguish a dead session from genuine busyness (pyBYD #104), then
-            // refresh/re-login and retry. Never re-send a control trigger blind.
-            if (e.code.equals(CODE_BUSY) && !"/control/remoteControl".equals(endpoint)
-                    && recoverBusySession()) {
+            // 1008 can mean an invalidated session (also on the control trigger).
+            // Probe the account endpoint to distinguish a dead session from genuine
+            // busyness (pyBYD #104); a dead session is recovered and the request is
+            // retried once, a genuinely busy server is surfaced unchanged.
+            if (e.code.equals(CODE_BUSY) && recoverBusySession()) {
                 Map<String, Object> fresh = freshInner(inner);
                 return postTokenWithUserType(endpoint, fresh, userType, vehicleEndpoint, vin);
             }

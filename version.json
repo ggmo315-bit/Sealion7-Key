@@ -1,7 +1,7 @@
 {
-  "versionCode": 27,
-  "versionName": "0.9.9",
+  "versionCode": 28,
+  "versionName": "0.9.10",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "설정에 소리 음량(10~100%, 기본 40%) 추가"
+  "notes": "제어 명령 첫 요청에서 세션 만료(1008)가 확인되면 세션 확인 후 재로그인해 한 번 다시 시도하도록 수정"
 }
