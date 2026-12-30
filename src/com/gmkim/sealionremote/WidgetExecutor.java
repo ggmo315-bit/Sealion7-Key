@@ -7,7 +7,6 @@ import android.widget.Toast;
 
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,14 +53,13 @@ final class WidgetExecutor {
             }
             String vin = BydApi.s(vehicle.get("vin"));
             String pinHash = Crypto.md5Hex(pin);
-            api.verifyControlPassword(vin, pinHash);
+            PinGuard.verify(c, api, vin, pinHash);
 
             List<String> types = new ArrayList<>();
             List<String> labels = new ArrayList<>();
             List<Map<String, Object>> params = new ArrayList<>();
             if ("depart".equals(actionId)) {
                 List<String> acts = Prefs.macroActions(c, "depart");
-                if (acts.isEmpty()) acts = Arrays.asList("unlock", "air_on");
                 for (String act : acts) {
                     String t = macroType(act);
                     if (t == null) continue;
@@ -130,6 +128,7 @@ final class WidgetExecutor {
     }
 
     private static String describe(Exception e) {
+        if (e instanceof BydApi.ApiException) return BydApi.describeError((BydApi.ApiException) e);
         String m = e.getMessage();
         return (m == null || m.isEmpty()) ? e.getClass().getSimpleName() : m;
     }

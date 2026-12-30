@@ -123,6 +123,8 @@ public class MainActivity extends Activity {
     private AlertDialog pickDialog;
     private static final int REQ_PERMS = 1001;
     private volatile Map<String, Object> lastRt;
+    /** When lastRt was read, so an old value is never labelled with the current time. */
+    private volatile long lastRtAtMs = 0;
     private volatile int statusSeqCounter = 0;
 
     @Override
@@ -175,7 +177,8 @@ public class MainActivity extends Activity {
         if (proxBtn != null) updateSettingLabels();
         updateBgIndicator();
         if (api != null && !demo && dashBox != null && dashBox.getVisibility() == View.VISIBLE) {
-            refreshStatusNow();
+            // Network must not run on the main thread (NetworkOnMainThreadException).
+            exec.submit(this::refreshStatusNow);
         }
         ui.postDelayed(this::updateBgIndicator, 1200);
     }
@@ -670,7 +673,8 @@ public class MainActivity extends Activity {
 
     private void updateHyundaiStatus(Map<String, Object> rt) {
         if (hyundaiStatusRoot == null) return;
-        String upd = new SimpleDateFormat("yy. MM. dd. a h:mm", Locale.KOREA).format(new Date());
+        String upd = rt == null || rt.isEmpty() ? "—"
+                : new SimpleDateFormat("yy. MM. dd. a h:mm", Locale.KOREA).format(new Date(lastRtAtMs));
         if (hyUpdated != null) hyUpdated.setText("업데이트: " + upd);
         if (rt == null || rt.isEmpty()) {
             for (TextView t : new TextView[]{hyFl, hyFr, hyRl, hyRr}) if (t != null) t.setText("—");
@@ -1222,6 +1226,7 @@ public class MainActivity extends Activity {
     /** Repaint tile backgrounds for active/pressed state; beeps briefly when the active set changes. */
     private void updateTileVisualStates(boolean allowSound) {
         if (tileDefs == null) return;
+        boolean hyundai = Prefs.uiMode(this) == Prefs.MODE_HYUNDAI;
         java.util.Set<String> nowActive = new java.util.HashSet<>();
         for (Map.Entry<String, TileDef> e : tileDefs.entrySet()) {
             String id = e.getKey();
@@ -1229,7 +1234,7 @@ public class MainActivity extends Activity {
             if (active) nowActive.add(id);
             List<View> vs = tileViewsRefs.get(id);
             if (vs == null) continue;
-            for (View v : vs) v.setBackground(tileBackground(e.getValue().bg, active));
+            for (View v : vs) v.setBackground(tileBackground(hyundai ? HY_TILE : e.getValue().bg, active));
         }
         boolean changed = allowSound && !lastActiveTiles.isEmpty() && !nowActive.equals(lastActiveTiles);
         lastActiveTiles.clear();
@@ -1428,7 +1433,7 @@ public class MainActivity extends Activity {
                     layout.set(idx, ids.get(w));
                     Prefs.setTileLayout(this, layout);
                     rebuildTileGrid();
-                    setResult(ids.get(w) + " 버튼으로 바꿨어요");
+                    setResult(tileDefs.get(ids.get(w)).title + " 버튼으로 바꿨어요");
                 })
                 .show();
     }
@@ -2240,7 +2245,16 @@ public class MainActivity extends Activity {
         if (pinIn.getText().toString().isEmpty() && !savedPin.isEmpty()) pinIn.setText(savedPin);
     }
 
+    private void retryAutoLogin(int epoch, String email, String pw, String pin, int attempt) {
+        ui.postDelayed(() -> {
+            // The executor is shut down in onDestroy: submitting then would crash the app.
+            if (!alive() || epoch != authEpoch.get()) return;
+            doLogin(email, pw, pin, true, attempt);
+        }, 2500);
+    }
+
     private void doLogin(String email, String pw, String pin) {
+        BydApi.clearRejectedLogin(); // the user pressed login: allow one real attempt
         doLogin(email, pw, pin, false, 0);
     }
 
@@ -2274,13 +2288,13 @@ public class MainActivity extends Activity {
                 finishLogin(epoch, a, email, cleanPw, pin, chosen);
             } catch (BydApi.ApiException e) {
                 if (auto && attempt < 1 && epoch == authEpoch.get()) {
-                    ui.postDelayed(() -> doLogin(email, pw, pin, true, attempt + 1), 2500);
+                    retryAutoLogin(epoch, email, pw, pin, attempt + 1);
                 } else {
                     loginFailed(epoch, "로그인 실패: " + describe(e));
                 }
             } catch (Exception e) {
                 if (auto && attempt < 1 && epoch == authEpoch.get()) {
-                    ui.postDelayed(() -> doLogin(email, pw, pin, true, attempt + 1), 2500);
+                    retryAutoLogin(epoch, email, pw, pin, attempt + 1);
                 } else {
                     loginFailed(epoch, "로그인 실패: " + e.getMessage());
                 }
@@ -2368,7 +2382,8 @@ public class MainActivity extends Activity {
                     resultView.setText(saved ? "" : "로그인은 됐지만 계정 저장에 실패했어요 — 다음에 다시 로그인해 주세요");
                     statusView.setText("상태 확인 중...");
                 });
-                refreshStatusNow();
+                if (saved) refreshStatusNow();
+                else refreshStatusQuiet();
             } catch (BydApi.ApiException e) {
                 loginFailed(epoch, "로그인 실패: " + describe(e));
             } catch (Exception e) {
@@ -2502,7 +2517,7 @@ public class MainActivity extends Activity {
             }
             try {
                 ensureTables();
-                if (!a.commandsEnabled()) a.verifyControlPassword(vin, pinHash);
+                if (!a.commandsEnabled()) PinGuard.verify(this, a, vin, pinHash);
             } catch (BydApi.ApiException e) {
                 onFail(name, describe(e));
                 setResult(name + " 실패: " + describe(e));
@@ -2543,7 +2558,8 @@ public class MainActivity extends Activity {
             }
             setResult(text);
             announceResult(text, anyFail, types);
-            refreshStatusNow();
+            // Quiet: keep the command result on screen instead of "상태 업데이트 완료".
+            refreshStatusQuiet();
         });
     }
 
@@ -2908,18 +2924,28 @@ public class MainActivity extends Activity {
     }
 
     private void refreshStatusNow() {
+        startStatusRefresh(true);
+    }
+
+    /** Refresh without touching the result line. */
+    private void refreshStatusQuiet() {
+        startStatusRefresh(false);
+    }
+
+    private void startStatusRefresh(final boolean announce) {
         final int seq = ++statusSeqCounter;
         ui.postDelayed(() -> {
             if (seq == statusSeqCounter) {
                 statusSeqCounter++;
+                if (api == null || demo) return; // logged out or switched to demo meanwhile
                 markStatusUnknown("상태 확인 실패: 응답이 너무 늦어요");
-                setResult("상태 확인 실패: 응답이 늦어요. 다시 시도해 주세요");
+                if (announce) setResult("상태 확인 실패: 응답이 늦어요. 다시 시도해 주세요");
             }
         }, 30000L);
-        refreshStatusNowRetry(0, seq);
+        refreshStatusNowRetry(0, seq, announce);
     }
 
-    private void refreshStatusNowRetry(int attempt, final int seq) {
+    private void refreshStatusNowRetry(int attempt, final int seq, final boolean announce) {
         BydApi a = api;
         if (a == null || demo || seq != statusSeqCounter) return;
         Map<String, Object> rt;
@@ -2944,7 +2970,7 @@ public class MainActivity extends Activity {
                             vin = BydApi.s(chosen.get("vin"));
                             energyType = BydApi.normalizeEnergy(BydApi.s(chosen.get("energyType")));
                             pinHash = Crypto.md5Hex(Prefs.pin(this));
-                            refreshStatusNowRetry(1, seq);
+                            refreshStatusNowRetry(1, seq, announce);
                             return;
                         }
                     }
@@ -2959,17 +2985,23 @@ public class MainActivity extends Activity {
                 if (api != a || seq != statusSeqCounter) return;
                 statusSeqCounter++;
                 markStatusUnknown(msg);
-                setResult(msg);
+                if (announce) setResult(msg);
             });
             return;
         }
         if (seq != statusSeqCounter) return;
+        long rtAt = System.currentTimeMillis();
         if (!BydApi.isRealtimeReady(rt)) {
-            Map<String, Object> shared = ProximityService.lastStatus;
-            if (shared != null && BydApi.isRealtimeReady(shared)) rt = shared;
+            long sharedAt = ProximityService.lastStatusAtMs;
+            Map<String, Object> shared = ProximityService.recentStatus();
+            if (shared != null && BydApi.isRealtimeReady(shared)) {
+                rt = shared;
+                rtAt = sharedAt;
+            }
         }
         if (api != a || demo) return;
         lastRt = rt;
+        lastRtAtMs = rtAt;
         final Map<String, Object> shown = rt;
         post(() -> {
             if (api != a || demo || seq != statusSeqCounter) return;
@@ -2977,7 +3009,7 @@ public class MainActivity extends Activity {
             applyStatus(shown);
             updateSeatButtons();
             updateTileVisualStates(true);
-            setResult("상태 업데이트 완료");
+            if (announce) setResult("상태 업데이트 완료");
         });
     }
 
@@ -3450,7 +3482,7 @@ public class MainActivity extends Activity {
             if (ul > 0) sb.append("해제 ").append(timeStr(ul));
             sb.append("\n");
         }
-        sb.append("(").append(new SimpleDateFormat("HH:mm:ss", Locale.KOREA).format(new Date())).append(" 기준)");
+        sb.append("(").append(new SimpleDateFormat("HH:mm:ss", Locale.KOREA).format(new Date(lastRtAtMs))).append(" 기준)");
         int ac = ProximityService.alertCount;
         if (ac > 0) {
             sb.append("\n알림 ").append(ac).append("건");

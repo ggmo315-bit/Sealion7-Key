@@ -21,7 +21,8 @@ rm -rf build && mkdir -p build/classes build/dex build/gen
 "$BT/aapt2" compile --dir res -o build/res.zip
 "$BT/aapt2" link -o build/unsigned.apk -I "$ANDROID_JAR" --manifest AndroidManifest.xml \
   -A assets --java build/gen build/res.zip
-LIBS=$(find libs -name '*.jar' 2>/dev/null | tr '\n' ':')
+# libs/ is optional: without "|| true" a missing folder silently aborts the build (pipefail).
+LIBS=$( { find libs -name '*.jar' 2>/dev/null || true; } | tr '\n' ':')
 # shellcheck disable=SC2046
 "$JAVAC" --release 8 -XDstringConcat=inline -nowarn -classpath "$ANDROID_JAR:$LIBS" -d build/classes \
   $(find src build/gen -name '*.java')

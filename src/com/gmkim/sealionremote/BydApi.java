@@ -1,6 +1,7 @@
 package com.gmkim.sealionremote;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -77,6 +78,10 @@ public class BydApi {
     private static final long BUSY_PROBE_COOLDOWN_MS = 60L * 1000L;
     private static final long BUSY_REAUTH_COOLDOWN_MS = 600L * 1000L;
     private static final List<String> PIN_ERROR_CODES = Arrays.asList("5005", "5006", "5011");
+
+    private static final String CODE_BAD_LOGIN = "3002";
+    /** Fingerprint of the last credentials the server refused (3002); shared by every instance. */
+    private static volatile String rejectedLogin;
 
     private String username;
     private String password;
@@ -227,12 +232,29 @@ public class BydApi {
     // Auth
     // ------------------------------------------------------------------
 
+    /** Allow one more try with refused credentials; call only when the user presses login. */
+    public static void clearRejectedLogin() {
+        rejectedLogin = null;
+    }
+
+    public static boolean isPinError(ApiException e) {
+        return PIN_ERROR_CODES.contains(e.code);
+    }
+
     public void login() throws Exception {
+        // Repeating a refused password from the background refresh can lock the BYD
+        // account, so refused credentials are never sent again automatically.
+        String fingerprint = Crypto.md5Hex(baseUrl + "\n" + username + "\n" + password);
+        if (fingerprint.equals(rejectedLogin)) {
+            throw new ApiException("이메일 또는 비밀번호가 맞지 않아요. 앱에서 다시 로그인해 주세요",
+                    CODE_BAD_LOGIN, "/app/account/login");
+        }
         for (int attempt = 0; attempt < 2; attempt++) {
             Map<String, Object> resp = loginRequest();
             String code = s(resp.get("code"));
             if (code.equals(CODE_TIME_DIFF) && attempt == 0) continue;
             if (!code.equals("0")) {
+                if (code.equals(CODE_BAD_LOGIN)) rejectedLogin = fingerprint;
                 throw new ApiException("Login failed: code=" + code + " message=" + s(resp.get("message")),
                         code, "/app/account/login");
             }
@@ -748,15 +770,24 @@ public class BydApi {
         boolean terminal = false;
         boolean outcomeUnknown = false;
         boolean recovered = false;
+        int networkErrors = 0;
         for (int i = 0; i < COMMAND_POLL_DELAYS_MS.length; i++) {
             Thread.sleep(COMMAND_POLL_DELAYS_MS[i]);
             Map<String, Object> pollInner = innerCommand(vin, commandType, null, pinHash, serial);
             try {
                 Object pr = authed("/control/remoteControlResult", pollInner, null, true, vin);
+                networkErrors = 0;
                 Map<String, Object> pm = asMap(pr);
                 if (!pm.isEmpty()) latest = pm;
                 String ps = s(latest.get("requestSerial"));
                 if (!ps.isEmpty()) serial = ps;
+            } catch (IOException e) {
+                // The command was already sent: a dropped connection here means
+                // "result unknown", not "failed". Keep polling, but not forever.
+                if (++networkErrors >= 3) {
+                    outcomeUnknown = true;
+                    break;
+                }
             } catch (ApiException e) {
                 if (SESSION_EXPIRED_CODES.contains(e.code) || CODE_TOKEN_REFRESH.equals(e.code)
                         || CODE_BUSY.equals(e.code)) {
@@ -775,6 +806,7 @@ public class BydApi {
             }
         }
         cr.raw = Json.encode(latest);
+        if (!terminal && networkErrors > 0) outcomeUnknown = true;
         if (outcomeUnknown || !terminal) {
             cr.success = false;
             cr.message = outcomeUnknown
@@ -859,6 +891,7 @@ public class BydApi {
     public static String describeError(ApiException e) {
         String code = e.code == null ? "" : e.code;
         if (code.startsWith("http_")) return "서버 연결 오류 (" + code.substring(5) + ")";
+        if (code.equals(CODE_BAD_LOGIN)) return "이메일 또는 비밀번호가 맞지 않아요 (3002). 여러 번 틀리면 계정이 잠길 수 있어요";
         if (code.equals("1033")) return "BYD 서버가 일시적으로 거절했어요 (1033). 잠시 후 다시 시도해 주세요";
         if (code.equals("1001")) return "지원하지 않거나 권한이 없어요";
         if (code.equals("1008")) return "서버가 바쁘거나 세션이 만료됐어요. 잠시 후 다시 시도해 주세요";

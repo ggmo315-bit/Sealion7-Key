@@ -106,8 +106,9 @@ final class Updater {
             m = (Map<?, ?>) inner;
         }
         Info info = new Info();
-        info.versionCode = (int) BydApi.lng(m.get("versionCode"));
-        if (info.versionCode == Long.MIN_VALUE) info.versionCode = (int) BydApi.lng(m.get("version_code"));
+        long code = BydApi.lng(m.get("versionCode"));
+        if (code == Long.MIN_VALUE) code = BydApi.lng(m.get("version_code"));
+        info.versionCode = (int) code;
         info.versionName = BydApi.s(m.get("versionName"));
         if (info.versionName.isEmpty()) info.versionName = BydApi.s(m.get("version_name"));
         String apk = BydApi.s(m.get("apk"));

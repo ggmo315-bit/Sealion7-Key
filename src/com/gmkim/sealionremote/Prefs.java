@@ -206,8 +206,9 @@ final class Prefs {
     }
 
     static List<String> macroActions(Context c, String macroId) {
-        String raw = sp(c).getString(KEY_MACRO_PREFIX + macroId, "");
-        if (raw.isEmpty()) raw = macroDefaultActions(macroId);
+        // null = never edited (use defaults); "" = the user removed every action.
+        String raw = sp(c).getString(KEY_MACRO_PREFIX + macroId, null);
+        if (raw == null) raw = macroDefaultActions(macroId);
         List<String> out = new ArrayList<>();
         if (raw.trim().isEmpty()) return out;
         for (String part : raw.split(",")) {
