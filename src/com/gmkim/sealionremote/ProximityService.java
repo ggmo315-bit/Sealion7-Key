@@ -47,6 +47,8 @@ public class ProximityService extends Service {
     public static volatile long lastRssiAtMs = 0;
     public static volatile int alertCount = 0;
     public static volatile String lastAlertText = "";
+    /** Latest good status snapshot, shared with the app screen in the same process. */
+    public static volatile Map<String, Object> lastStatus;
 
     /** Live instance, used only to invalidate an in-flight session on logout/demo. */
     private static volatile ProximityService instance;
@@ -366,6 +368,7 @@ public class ProximityService extends Service {
         try {
             ensureSession();
             Map<String, Object> rt = api.realtime(vin, energyType);
+            if (BydApi.isRealtimeReady(rt)) lastStatus = rt;
             updateStatusLine("● 실행 중 · " + formatLine(rt));
             if (Prefs.notifAlerts(this)) evaluateAlerts(rt);
         } catch (Exception e) {

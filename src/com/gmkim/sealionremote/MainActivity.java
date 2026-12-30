@@ -32,6 +32,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -148,6 +149,9 @@ public class MainActivity extends Activity {
         syncService();
         if (proxBtn != null) updateSettingLabels();
         updateBgIndicator();
+        if (api != null && !demo && dashBox != null && dashBox.getVisibility() == View.VISIBLE) {
+            refreshStatusNow();
+        }
         ui.postDelayed(this::updateBgIndicator, 1200);
     }
 
@@ -207,7 +211,13 @@ public class MainActivity extends Activity {
     }
 
     private void buildUi() {
-        ScrollView sv = new ScrollView(this);
+        PullRefreshScrollView sv = new PullRefreshScrollView(this);
+        sv.setOnPullRefreshListener(() -> {
+            if (dashBox != null && dashBox.getVisibility() == View.VISIBLE && api != null && !demo) {
+                Toast.makeText(this, "상태를 새로고침합니다", Toast.LENGTH_SHORT).show();
+                refreshStatus();
+            }
+        });
         sv.setBackgroundColor(BG);
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
@@ -2478,11 +2488,16 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        if (!BydApi.isRealtimeReady(rt)) {
+            Map<String, Object> shared = ProximityService.lastStatus;
+            if (shared != null && BydApi.isRealtimeReady(shared)) rt = shared;
+        }
         if (api != a || demo) return;
         lastRt = rt;
+        final Map<String, Object> shown = rt;
         post(() -> {
             if (api != a || demo) return;
-            applyStatus(rt);
+            applyStatus(shown);
             updateSeatButtons();
             updateTileVisualStates(true);
         });
