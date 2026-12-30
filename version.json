@@ -1,7 +1,7 @@
 {
-  "versionCode": 32,
-  "versionName": "0.9.14",
+  "versionCode": 33,
+  "versionName": "0.9.15",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "위젯 한 칸 크기·작은 글씨 추가, 앱 아이콘 글씨 제거 및 확대"
+  "notes": "화면 회전 시 액티비티가 재생성되지 않게 해 로그인 화면·종료 문제 수정"
 }
