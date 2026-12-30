@@ -1,7 +1,7 @@
 {
-  "versionCode": 17,
-  "versionName": "0.8.9",
+  "versionCode": 18,
+  "versionName": "0.9.0",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "자동 업데이트(버전 확인·APK 설치), 심플 모드 재배치, 멀티기능 버튼 구성 편집, 알림 통합·원격시동기 소리"
+  "notes": "버튼 길게 눌러 이동(자리 바꾸기) 메뉴, 상단 설정 옆 심플 모드 버튼"
 }

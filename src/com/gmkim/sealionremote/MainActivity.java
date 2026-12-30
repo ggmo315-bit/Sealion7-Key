@@ -75,6 +75,7 @@ public class MainActivity extends Activity {
     private TextView loginStatus, statusView, resultView, tempView, setTempView, logView, countryNote;
     private Button autoBtn, durBtn, cycleBtn, confirmBtn, countryBtn;
     private TextView proxStatusView;
+    private Button simpleDashBtn;
     private LinearLayout tileGrid;
     private LinkedHashMap<String, TileDef> tileDefs;
     private final Map<String, List<TextView>> tileLabels = new LinkedHashMap<>();
@@ -318,6 +319,22 @@ public class MainActivity extends Activity {
         TextView title = text("씨라이언7 리모컨", 18f, TXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        simpleDashBtn = new Button(this);
+        simpleDashBtn.setAllCaps(false);
+        simpleDashBtn.setTextSize(12f);
+        simpleDashBtn.setText("심플");
+        simpleDashBtn.setMinWidth(0);
+        simpleDashBtn.setMinimumWidth(0);
+        simpleDashBtn.setPadding(dp(8), 0, dp(8), 0);
+        simpleDashBtn.setOnClickListener(v -> {
+            Prefs.setSimpleMode(this, !Prefs.simpleMode(this));
+            updateSettingLabels();
+            applySimpleMode();
+        });
+        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
+        sblp.rightMargin = dp(8);
+        header.addView(simpleDashBtn, sblp);
         ImageView gear = new ImageView(this);
         gear.setImageResource(R.drawable.ic_settings);
         gear.setColorFilter(MUTED);
@@ -415,6 +432,11 @@ public class MainActivity extends Activity {
 
     private void applySimpleMode() {
         boolean simple = Prefs.simpleMode(this);
+        if (simpleDashBtn != null) {
+            simpleDashBtn.setBackground(roundBg(simple ? ACCENT : SURFACE, 12f));
+            simpleDashBtn.setTextColor(simple ? 0xFF08121A : MUTED);
+            simpleDashBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        }
         if (rootContainer != null) rootContainer.setBackgroundColor(simple ? Color.BLACK : BG);
         if (bgIndicator != null) bgIndicator.setVisibility(simple ? View.GONE : View.VISIBLE);
         if (autoRow != null) autoRow.setVisibility(simple ? View.GONE : View.VISIBLE);
@@ -664,18 +686,21 @@ public class MainActivity extends Activity {
         String name = id.isEmpty() ? "빈 칸" : tileDefs.get(id).title;
         final boolean macro = isMacroId(id);
         final String[] opts = macro
-                ? new String[]{"구성 편집 (기능 선택)", "기능 변경", "삭제 (빈 칸으로)"}
-                : new String[]{"기능 변경", "삭제 (빈 칸으로)"};
+                ? new String[]{"구성 편집 (기능 선택)", "기능 변경", "이동 (자리 바꾸기)", "삭제 (빈 칸으로)"}
+                : new String[]{"기능 변경", "이동 (자리 바꾸기)", "삭제 (빈 칸으로)"};
         new AlertDialog.Builder(this)
                 .setTitle(name + " 버튼")
                 .setItems(opts, (d, w) -> {
                     int pos = w;
-                    if (macro && pos == 0) {
-                        openMacroEditor(id);
-                        return;
+                    if (macro) {
+                        if (pos == 0) {
+                            openMacroEditor(id);
+                            return;
+                        }
+                        pos--;
                     }
-                    if (macro) pos--;
                     if (pos == 0) openFunctionPicker(idx);
+                    else if (pos == 1) openMovePicker(idx);
                     else {
                         layout.set(idx, "");
                         Prefs.setTileLayout(this, layout);
@@ -683,6 +708,35 @@ public class MainActivity extends Activity {
                         setResult(name + " 버튼을 삭제했어요. 빈 칸을 눌러 다시 추가할 수 있어요.");
                     }
                 })
+                .show();
+    }
+
+    /** Move a tile to another slot (3x5 positions); an occupied target is swapped. */
+    private void openMovePicker(final int fromIdx) {
+        if (!alive()) return;
+        final List<String> layout = Prefs.tileLayout(this);
+        String moving = layout.get(fromIdx);
+        final String[] labels = new String[15];
+        for (int i = 0; i < 15; i++) {
+            String occupant = layout.get(i);
+            String what;
+            if (i == fromIdx) what = "(지금 자리)";
+            else if (occupant.isEmpty()) what = "비어 있음";
+            else what = tileDefs.get(occupant) != null ? tileDefs.get(occupant).title : occupant;
+            labels[i] = (i / 3 + 1) + "행 " + (i % 3 + 1) + "열 — " + what;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("이동할 자리 선택")
+                .setItems(labels, (d, w) -> {
+                    if (w == fromIdx) return;
+                    String target = layout.get(w);
+                    layout.set(w, moving);
+                    layout.set(fromIdx, target);
+                    Prefs.setTileLayout(this, layout);
+                    rebuildTileGrid();
+                    setResult("버튼을 " + (w / 3 + 1) + "행 " + (w % 3 + 1) + "열로 옮겼어요");
+                })
+                .setNegativeButton("취소", null)
                 .show();
     }
 
