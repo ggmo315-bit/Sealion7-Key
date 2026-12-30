@@ -1,8 +1,8 @@
 {
-  "versionCode": 53,
-  "versionName": "0.9.35",
+  "versionCode": 54,
+  "versionName": "0.9.36",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "근접 접근 감지를 빠르게, 감지·전송 시간 기록 추가",
-  "apkSha": "e11fb7e61bb9dfa2ea20b8749485c0f1cd43aad3"
+  "notes": "앱을 열 때 신호 없는 근접 스캔을 다시 시작",
+  "apkSha": "e0e04e61667d0d6fff764d9a85ddfecdbf003ac5"
 }
