@@ -32,6 +32,8 @@ final class ProximityLogic {
      */
     static final long UNKNOWN_ARM_MS = 20000L;
     private static final float ALPHA = 0.35f;
+    /** A rising signal is followed faster, so approaching unlocks after fewer packets. */
+    private static final float ALPHA_RISING = 0.5f;
 
     private int state = STATE_UNKNOWN;
     private float smoothed = Float.NaN;
@@ -66,7 +68,12 @@ final class ProximityLogic {
     /** Feed one BLE advertisement RSSI. Returns ACTION_*. */
     synchronized int onRssi(int rssi, long now, int openTh, int lockTh, long confirmMs, long graceMs, boolean snooze) {
         lastScanAt = now;
-        smoothed = Float.isNaN(smoothed) ? rssi : ALPHA * rssi + (1 - ALPHA) * smoothed;
+        if (Float.isNaN(smoothed)) {
+            smoothed = rssi;
+        } else {
+            float a = rssi > smoothed ? ALPHA_RISING : ALPHA;
+            smoothed = a * rssi + (1 - a) * smoothed;
+        }
         if (smoothed >= openTh) {
             farSince = 0;
             belowSince = 0;
