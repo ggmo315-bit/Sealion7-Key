@@ -355,6 +355,10 @@ public class ProximityService extends Service {
     };
 
     private void doStatusRefresh() {
+        doStatusRefresh(0);
+    }
+
+    private void doStatusRefresh(int attempt) {
         if (!Prefs.hasAccount(this)) {
             stopSelf();
             return;
@@ -369,6 +373,17 @@ public class ProximityService extends Service {
                 stopSelf();
                 return;
             }
+            if (attempt == 0) {
+                // The long-lived background session can go stale server-side even
+                // though local tokens still exist. Drop it and log in fresh once,
+                // the same thing reopening the app does.
+                api = null;
+                sessionEmail = "";
+                doStatusRefresh(1);
+                return;
+            }
+            String why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 상태 확인 실패: " + why);
             updateStatusLine("● 실행 중 · 상태 확인 실패");
         }
     }
