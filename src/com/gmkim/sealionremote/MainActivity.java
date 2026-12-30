@@ -104,12 +104,12 @@ public class MainActivity extends Activity {
         applySimpleMode();
         if (Prefs.hasAccount(this)) {
             if (Prefs.pinBlocked(this)) {
+                prefillLoginFromPrefs();
                 showLogin();
-                loginStatus.setText("제어 PIN 오류가 반복돼 " + Prefs.pinBlockMinutes(this)
-                        + "분 동안 자동 로그인을 멈췄어요.");
+                loginStatus.setText("제어 PIN 오류가 있었어요. PIN을 확인하고 로그인해 주세요.");
             } else {
                 showLoading();
-                doLogin(Prefs.email(this), Prefs.password(this), Prefs.pin(this));
+                doLogin(Prefs.email(this), Prefs.password(this), Prefs.pin(this), true, 0);
             }
         } else {
             showLogin();
@@ -1430,17 +1430,29 @@ public class MainActivity extends Activity {
     private void loginFailed(final int epoch, final String msg) {
         post(() -> {
             if (epoch != authEpoch.get()) return;
-            if (dashBox.getVisibility() != View.VISIBLE) showLogin();
+            if (dashBox.getVisibility() != View.VISIBLE) {
+                prefillLoginFromPrefs();
+                showLogin();
+            }
             loginStatus.setText(msg);
         });
     }
 
+    /** If saved credentials exist, put them back in the login fields so no retyping is needed. */
+    private void prefillLoginFromPrefs() {
+        if (!Prefs.hasAccount(this)) return;
+        if (emailIn.getText().toString().isEmpty()) emailIn.setText(Prefs.email(this));
+        String savedPw = Prefs.password(this);
+        if (pwIn.getText().toString().isEmpty() && !savedPw.isEmpty()) pwIn.setText(savedPw);
+        String savedPin = Prefs.pin(this);
+        if (pinIn.getText().toString().isEmpty() && !savedPin.isEmpty()) pinIn.setText(savedPin);
+    }
+
     private void doLogin(String email, String pw, String pin) {
-        if (Prefs.pinBlocked(this)) {
-            loginStatus.setText("제어 PIN 오류가 반복돼 " + Prefs.pinBlockMinutes(this)
-                    + "분 뒤에 다시 시도해 주세요.");
-            return;
-        }
+        doLogin(email, pw, pin, false, 0);
+    }
+
+    private void doLogin(String email, String pw, String pin, final boolean auto, final int attempt) {
         final int epoch = authEpoch.incrementAndGet();
         post(() -> loginStatus.setText("로그인 중..."));
         exec.submit(() -> {
@@ -1469,9 +1481,17 @@ public class MainActivity extends Activity {
                 }
                 finishLogin(epoch, a, email, cleanPw, pin, chosen);
             } catch (BydApi.ApiException e) {
-                loginFailed(epoch, "로그인 실패: " + describe(e));
+                if (auto && attempt < 1 && epoch == authEpoch.get()) {
+                    ui.postDelayed(() -> doLogin(email, pw, pin, true, attempt + 1), 2500);
+                } else {
+                    loginFailed(epoch, "로그인 실패: " + describe(e));
+                }
             } catch (Exception e) {
-                loginFailed(epoch, "로그인 실패: " + e.getMessage());
+                if (auto && attempt < 1 && epoch == authEpoch.get()) {
+                    ui.postDelayed(() -> doLogin(email, pw, pin, true, attempt + 1), 2500);
+                } else {
+                    loginFailed(epoch, "로그인 실패: " + e.getMessage());
+                }
             }
         });
     }
@@ -1527,9 +1547,10 @@ public class MainActivity extends Activity {
                         // Stop automatic retries with a wrong PIN: it burns attempts and
                         // can lock the account.
                         Prefs.recordPinFailure(this);
-                        Prefs.clearAccount(this);
-                        loginFailed(epoch, "제어 PIN이 맞지 않아요. 다시 확인해 주세요."
-                                + (Prefs.pinBlocked(this) ? " (3회 오류로 10분간 시도를 막았어요)" : ""));
+                        // Keep saved email/password so the login screen is prefilled;
+                        // only automatic retries are paused (manual 로그인은 바로 가능).
+                        Prefs.blockPinFor(this, 10L * 60L * 1000L);
+                        loginFailed(epoch, "제어 PIN이 맞지 않아요. 다시 확인해 주세요.");
                         return;
                     }
                     loginFailed(epoch, "PIN 확인 실패: " + describe(e));

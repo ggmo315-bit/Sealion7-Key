@@ -133,6 +133,10 @@ final class Prefs {
         e.apply();
     }
 
+    static void blockPinFor(Context c, long ms) {
+        sp(c).edit().putLong(KEY_PIN_BLOCK_UNTIL, System.currentTimeMillis() + ms).apply();
+    }
+
     static void clearPinFailures(Context c) {
         sp(c).edit()
                 .remove(KEY_PIN_FAIL_COUNT)

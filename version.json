@@ -1,7 +1,7 @@
 {
-  "versionCode": 18,
-  "versionName": "0.9.0",
+  "versionCode": 19,
+  "versionName": "0.9.1",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "버튼 길게 눌러 이동(자리 바꾸기) 메뉴, 상단 설정 옆 심플 모드 버튼"
+  "notes": "업데이트 후 로그인 정보 유지 강화(Keystore 실패 시 앱 전용 대체 저장, 자동 로그인 재시도·실패 시 저장값 미리 채움, PIN 오류 시에도 계정 유지)"
 }
