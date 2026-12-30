@@ -87,6 +87,11 @@ public class MainActivity extends Activity {
     private LinearLayout hyundaiTabBar;
     private final Button[] hyundaiTabBtns = new Button[3];
     private int hyundaiTab = 0;
+    private LinearLayout hyundaiAllGrid;
+    private LinearLayout hyundaiStatusRoot;
+    private TextView hyundaiResultView, hyUpdated, hyHood, hyDoor, hyWindow, hyTrunk;
+    private TextView hyFl, hyFr, hyRl, hyRr, hyMileage, hyCons50, hyConsTotal;
+    private TextView hyOverall, hyTheft, hyDrive, hyPower, hyDotCharge, hyDotEpb, hyDotAbs;
     private PullRefreshScrollView rootScroll;
     private static final int HY_BG = 0xFF090A0C;
     private static final int HY_CARD = 0xFF17191E;
@@ -460,6 +465,277 @@ public class MainActivity extends Activity {
         dashBox.addView(resultView);
     }
 
+    private LinearLayout hyundaiCard() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(roundBg(HY_CARD, 20f));
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        c.setLayoutParams(lp);
+        return c;
+    }
+
+    private TextView hyundaiRowLabel(String label) {
+        TextView t = text(label, 14.5f, HY_TXT);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private void addHyundaiRow(LinearLayout card, String label, TextView value) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(10), 0, dp(10));
+        row.addView(hyundaiRowLabel(label), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        value.setTextSize(13.5f);
+        value.setTextColor(HY_MUTED);
+        value.setGravity(Gravity.END);
+        row.addView(value);
+        card.addView(row);
+    }
+
+    private void buildHyundaiAllGrid() {
+        hyundaiAllGrid = new LinearLayout(this);
+        hyundaiAllGrid.setOrientation(LinearLayout.VERTICAL);
+        if (tileDefs == null) initTileDefs();
+        java.util.List<TileDef> all = new java.util.ArrayList<>(tileDefs.values());
+        for (int i = 0; i < all.size(); i += 4) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int j = 0; j < 4; j++) {
+                int idx = i + j;
+                if (idx >= all.size()) {
+                    View spacer = new View(this);
+                    LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(0, dp(66), 1f);
+                    elp.setMargins(dp(3), dp(3), dp(3), dp(3));
+                    row.addView(spacer, elp);
+                    continue;
+                }
+                final TileDef d = all.get(idx);
+                LinearLayout cell = new LinearLayout(this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setGravity(Gravity.CENTER);
+                cell.setBackground(roundBg(HY_TILE, 16f));
+                cell.setClickable(true);
+                cell.setPadding(dp(2), dp(6), dp(2), dp(6));
+                ImageView iv = new ImageView(this);
+                iv.setImageResource(d.iconRes);
+                iv.setColorFilter(HY_ACCENT);
+                cell.addView(iv, new LinearLayout.LayoutParams(dp(22), dp(22)));
+                TextView tv = text(d.title, 10.5f, HY_TXT);
+                tv.setGravity(Gravity.CENTER);
+                tv.setMaxLines(1);
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                tlp.topMargin = dp(4);
+                cell.addView(tv, tlp);
+                cell.setOnClickListener(v -> {
+                    Notifier.playSound(this, soundForTileId(d.id));
+                    onTileTap(d.id);
+                });
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(66), 1f);
+                clp.setMargins(dp(3), dp(3), dp(3), dp(3));
+                row.addView(cell, clp);
+            }
+            hyundaiAllGrid.addView(row);
+        }
+    }
+
+    private TextView hv() {
+        TextView t = new TextView(this);
+        return t;
+    }
+
+    private void buildHyundaiStatusPanel() {
+        hyundaiStatusRoot = new LinearLayout(this);
+        hyundaiStatusRoot.setOrientation(LinearLayout.VERTICAL);
+
+        hyUpdated = text("", 12f, HY_MUTED);
+        hyUpdated.setGravity(Gravity.CENTER);
+        hyUpdated.setPadding(0, dp(10), 0, dp(2));
+        hyundaiStatusRoot.addView(hyUpdated);
+
+        // Tire pressure + openness card
+        LinearLayout c1 = hyundaiCard();
+        LinearLayout trowTop = new LinearLayout(this);
+        trowTop.setOrientation(LinearLayout.HORIZONTAL);
+        hyFl = hv(); hyFr = hv();
+        for (TextView t : new TextView[]{hyFl, hyFr}) {
+            t.setTextSize(16f); t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextColor(HY_TXT);
+            t.setGravity(Gravity.CENTER);
+            trowTop.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        c1.addView(trowTop);
+        ImageView carTop = new ImageView(this);
+        carTop.setImageResource(R.drawable.ic_directions_car);
+        carTop.setColorFilter(HY_ACCENT);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(92), dp(92));
+        clp.topMargin = dp(4); clp.bottomMargin = dp(4);
+        clp.gravity = Gravity.CENTER_HORIZONTAL;
+        c1.addView(carTop, clp);
+        LinearLayout trowBot = new LinearLayout(this);
+        trowBot.setOrientation(LinearLayout.HORIZONTAL);
+        hyRl = hv(); hyRr = hv();
+        for (TextView t : new TextView[]{hyRl, hyRr}) {
+            t.setTextSize(16f); t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextColor(HY_TXT);
+            t.setGravity(Gravity.CENTER);
+            trowBot.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        c1.addView(trowBot);
+        View div = new View(this);
+        div.setBackgroundColor(0xFF262A33);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        dlp.topMargin = dp(8); dlp.bottomMargin = dp(2);
+        c1.addView(div, dlp);
+        hyHood = hv(); addHyundaiRow(c1, "후드", hyHood);
+        hyDoor = hv(); addHyundaiRow(c1, "도어", hyDoor);
+        hyWindow = hv(); addHyundaiRow(c1, "윈도우", hyWindow);
+        hyTrunk = hv(); addHyundaiRow(c1, "트렁크", hyTrunk);
+        hyundaiStatusRoot.addView(c1);
+
+        // System indicators card
+        LinearLayout c2 = hyundaiCard();
+        hyDotCharge = addHyundaiSystemRow(c2, "충전 시스템");
+        hyDotEpb = addHyundaiSystemRow(c2, "주차 브레이크 시스템");
+        hyDotAbs = addHyundaiSystemRow(c2, "브레이크 잠김 방지 시스템(ABS)");
+        hyundaiStatusRoot.addView(c2);
+
+        // Mileage / consumption card
+        LinearLayout c3 = hyundaiCard();
+        LinearLayout mrow = new LinearLayout(this);
+        mrow.setOrientation(LinearLayout.HORIZONTAL);
+        mrow.setGravity(Gravity.CENTER_VERTICAL);
+        mrow.addView(hyundaiRowLabel("총 주행거리"), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        hyMileage = hv(); hyMileage.setTextSize(23f); hyMileage.setTypeface(Typeface.DEFAULT_BOLD); hyMileage.setTextColor(HY_TXT);
+        mrow.addView(hyMileage);
+        c3.addView(mrow);
+        TextView l50 = text("최근 50 km 평균 전력 소비량", 13f, HY_MUTED);
+        l50.setPadding(0, dp(12), 0, dp(2));
+        c3.addView(l50);
+        hyCons50 = hv(); hyCons50.setTextSize(15f); hyCons50.setTypeface(Typeface.DEFAULT_BOLD); hyCons50.setTextColor(HY_TXT);
+        c3.addView(hyCons50);
+        TextView ltot = text("누적 평균 전력 소비량", 13f, HY_MUTED);
+        ltot.setPadding(0, dp(12), 0, dp(2));
+        c3.addView(ltot);
+        hyConsTotal = hv(); hyConsTotal.setTextSize(15f); hyConsTotal.setTypeface(Typeface.DEFAULT_BOLD); hyConsTotal.setTextColor(HY_TXT);
+        c3.addView(hyConsTotal);
+        hyundaiStatusRoot.addView(c3);
+
+        // Overall state card
+        LinearLayout c4 = hyundaiCard();
+        hyOverall = hv(); addHyundaiRow(c4, "차량 전체 상태", hyOverall);
+        hyTheft = hv(); addHyundaiRow(c4, "도난 방지 상태", hyTheft);
+        hyDrive = hv(); addHyundaiRow(c4, "주행 상태", hyDrive);
+        hyPower = hv(); addHyundaiRow(c4, "시동 상태", hyPower);
+        hyundaiStatusRoot.addView(c4);
+    }
+
+    private TextView addHyundaiSystemRow(LinearLayout card, String label) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(10), 0, dp(10));
+        row.addView(hyundaiRowLabel(label), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView dot = text("●", 14f, HY_MUTED);
+        row.addView(dot);
+        card.addView(row);
+        return dot;
+    }
+
+    private static Object firstVal(Map<String, Object> rt, String... keys) {
+        if (rt == null) return null;
+        for (String k : keys) {
+            Object v = rt.get(k);
+            if (v != null && !BydApi.s(v).isEmpty()) return v;
+        }
+        return null;
+    }
+
+    private static String fmtNum(Object v) {
+        String s = BydApi.s(v);
+        if (s.isEmpty() || s.equals("--")) return "";
+        try {
+            double d = Double.parseDouble(s);
+            if (d < 0) return "";
+            return (d == Math.rint(d)) ? String.valueOf((long) d) : String.valueOf(d);
+        } catch (Exception e) {
+            return s;
+        }
+    }
+
+    private void updateHyundaiStatus(Map<String, Object> rt) {
+        if (hyundaiStatusRoot == null) return;
+        String upd = new SimpleDateFormat("yy. MM. dd. a h:mm", Locale.KOREA).format(new Date());
+        if (hyUpdated != null) hyUpdated.setText("업데이트: " + upd);
+        if (rt == null || rt.isEmpty()) {
+            for (TextView t : new TextView[]{hyFl, hyFr, hyRl, hyRr}) if (t != null) t.setText("—");
+            for (TextView t : new TextView[]{hyHood, hyDoor, hyWindow, hyTrunk, hyMileage, hyCons50, hyConsTotal,
+                    hyOverall, hyTheft, hyDrive, hyPower}) if (t != null) t.setText("—");
+            return;
+        }
+        String[] tireKeys = {"leftFrontTirepressure", "rightFrontTirepressure", "leftRearTirepressure", "rightRearTirepressure"};
+        TextView[] tires = {hyFl, hyFr, hyRl, hyRr};
+        long unit = BydApi.lng(firstVal(rt, "tirePressUnit", "tirePressureUnit"));
+        for (int i = 0; i < 4; i++) {
+            double val = BydApi.dbl(rt.get(tireKeys[i]));
+            if (Double.isNaN(val) || val <= 0) {
+                if (tires[i] != null) tires[i].setText("—");
+                continue;
+            }
+            double psi;
+            if (unit == 1) psi = val * 14.5038;
+            else if (unit == 3) psi = val * 0.145038;
+            else if (unit == 2) psi = val;
+            else psi = val > 50 ? val * 0.145038 : (val > 10 ? val : val * 14.5038);
+            if (tires[i] != null) tires[i].setText(String.format(Locale.US, "%.1f psi", psi));
+        }
+        long hood = BydApi.lng(firstVal(rt, "forehold", "foreHold"));
+        if (hyHood != null) hyHood.setText(hood == 0 ? "닫기" : (hood == 1 ? "열림" : "미확인"));
+        String doors = doorText(rt), lock = lockText(rt);
+        if (hyDoor != null) {
+            if ("모두 닫힘".equals(doors) && "잠김".equals(lock)) hyDoor.setText("닫혀 있고 잠겨 있음");
+            else if ("모두 닫힘".equals(doors)) hyDoor.setText("닫혀 있음 · " + lock);
+            else hyDoor.setText(doors);
+        }
+        String win = windowText(rt);
+        if (hyWindow != null) hyWindow.setText("모두 닫힘".equals(win) ? "닫기" : ("일부 미확인".equals(win) ? "미확인" : win));
+        long trunk = BydApi.lng(firstVal(rt, "trunkLid", "backCover"));
+        if (hyTrunk != null) hyTrunk.setText(trunk == 0 ? "닫기" : (trunk == 1 ? "열림" : "미확인"));
+
+        setDot(hyDotCharge, firstVal(rt, "chargingSystem", "chargeSystem"));
+        setDot(hyDotEpb, firstVal(rt, "epb", "epbState"));
+        setDot(hyDotAbs, firstVal(rt, "abs", "absWarning"));
+
+        Object mil = firstVal(rt, "totalMileage", "totalMileageV2");
+        String ms = fmtNum(mil);
+        if (hyMileage != null) hyMileage.setText(ms.isEmpty() ? "—" : String.format(Locale.US, "%,d", (long) Double.parseDouble(ms)) + "km");
+        String c50 = fmtNum(firstVal(rt, "recent50kmEnergy", "recent50KmEnergy"));
+        if (hyCons50 != null) hyCons50.setText(c50.isEmpty() ? "—" : c50 + " kWh/100km");
+        String ct = fmtNum(firstVal(rt, "totalConsumption", "totalEnergy", "energyConsumption"));
+        if (hyConsTotal != null) hyConsTotal.setText(ct.isEmpty() ? "—" : ct + " kWh/100km");
+
+        long online = BydApi.lng(rt.get("onlineState"));
+        if (hyOverall != null) hyOverall.setText(online == 1 ? "온라인" : (online == 0 ? "오프라인" : "미확인"));
+        if (hyTheft != null) hyTheft.setText("미확인");
+        double speed = BydApi.dbl(rt.get("speed"));
+        if (hyDrive != null) hyDrive.setText((!Double.isNaN(speed) && speed > 1) ? "주행 중" : "정차");
+        long gear = BydApi.lng(rt.get("powerGear"));
+        if (hyPower != null) hyPower.setText(gear == 3 ? "시동 켜짐" : (gear == 2 ? "시동 시작 중" : (gear == 1 ? "시동 꺼짐" : "미확인")));
+    }
+
+    private void setDot(TextView dot, Object value) {
+        if (dot == null) return;
+        if (value == null) {
+            dot.setTextColor(0xFF58606C);
+            return;
+        }
+        long v = BydApi.lng(value);
+        dot.setTextColor(v == 0 ? 0xFF4ADE80 : 0xFFFF6B6B);
+    }
+
     private void buildHyundaiTabBar() {
         hyundaiTabBar = new LinearLayout(this);
         hyundaiTabBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -621,6 +897,10 @@ public class MainActivity extends Activity {
                 if (hyundaiTabBar == null) buildHyundaiTabBar();
                 refreshHyundaiTabBar();
                 dashBox.addView(hyundaiTabBar);
+                if (hyundaiResultView == null) {
+                    hyundaiResultView = text("", 13f, HY_MUTED);
+                    hyundaiResultView.setPadding(0, dp(8), 0, dp(8));
+                }
                 if (hyundaiTab == 0) {
                     if (bgIndicator != null) dashBox.addView(bgIndicator);
                     if (statsCard != null) {
@@ -635,18 +915,32 @@ public class MainActivity extends Activity {
                         tlp.topMargin = dp(12);
                         dashBox.addView(tempRow, tlp);
                     }
-                } else if (hyundaiTab == 1) {
-                    if (tileHintView != null) dashBox.addView(tileHintView);
-                    dashBox.addView(tileGrid);
-                    if (autoRow != null) dashBox.addView(autoRow);
-                    dashBox.addView(resultView);
-                } else {
-                    if (statusView != null) {
-                        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    if (tileHintView != null) {
+                        tileHintView.setText("빠른 제어 · 길게 눌러 편집");
+                        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                        slp.topMargin = dp(10);
-                        dashBox.addView(statusView, slp);
+                        hlp.topMargin = dp(12);
+                        dashBox.addView(tileHintView, hlp);
                     }
+                    dashBox.addView(tileGrid);
+                    dashBox.addView(hyundaiResultView);
+                } else if (hyundaiTab == 1) {
+                    TextView hint = text("전체 기능 · 설정할 수 있는 모든 기능", 12f, HY_MUTED);
+                    hint.setPadding(dp(2), dp(10), dp(2), dp(6));
+                    dashBox.addView(hint);
+                    if (hyundaiAllGrid == null) buildHyundaiAllGrid();
+                    dashBox.addView(hyundaiAllGrid);
+                    if (autoRow != null) {
+                        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        alp.topMargin = dp(8);
+                        dashBox.addView(autoRow, alp);
+                    }
+                    dashBox.addView(hyundaiResultView);
+                } else {
+                    if (hyundaiStatusRoot == null) buildHyundaiStatusPanel();
+                    updateHyundaiStatus(lastRt);
+                    dashBox.addView(hyundaiStatusRoot);
                 }
             } else {
                 if (bgIndicator != null) dashBox.addView(bgIndicator);
@@ -1818,7 +2112,10 @@ public class MainActivity extends Activity {
     }
 
     private void setResult(String s) {
-        post(() -> resultView.setText(s));
+        post(() -> {
+            if (resultView != null) resultView.setText(s);
+            if (hyundaiResultView != null) hyundaiResultView.setText(s);
+        });
     }
 
     private void checkForUpdate() {
@@ -3095,6 +3392,7 @@ public class MainActivity extends Activity {
         statTempVal.setText((!Double.isNaN(temp) && temp > -100) ? (Math.round(temp) + "°") : "—");
 
         statusView.setText(formatDetail(rt, online, soc));
+        updateHyundaiStatus(rt);
     }
 
     private String formatDetail(Map<String, Object> rt, long online, double soc) {
