@@ -28,20 +28,36 @@ public class BootReceiver extends BroadcastReceiver {
             // Android 12+ may block a background foreground-service start from
             // MY_PACKAGE_REPLACED; schedule an alarm so the service starts again.
         }
-        if (replaced) scheduleRestart(context, 2500L);
+        if (replaced) {
+            scheduleRestart(context, 2500L);
+            try {
+                Notifier.updateStatus(context, "○ 백그라운드 상태 알림 꺼짐 — 눌러서 다시 켜기");
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     private void scheduleRestart(Context context, long delayMs) {
         try {
             AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
-            Intent i = new Intent(context, RestartReceiver.class);
+            Intent i = new Intent(context, ProximityService.class);
+            i.setAction(ProximityService.ACTION_START);
             int flags = PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
-            PendingIntent pi = PendingIntent.getBroadcast(context, 7001, i, flags);
+            PendingIntent pi;
+            if (Build.VERSION.SDK_INT >= 26) {
+                pi = PendingIntent.getForegroundService(context, 7002, i, flags);
+            } else {
+                pi = PendingIntent.getService(context, 7002, i, flags);
+            }
             long at = SystemClock.elapsedRealtime() + delayMs;
-            if (Build.VERSION.SDK_INT >= 23) am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
-            else am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+            try {
+                if (Build.VERSION.SDK_INT >= 23) am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+                else am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+            } catch (Exception e) {
+                am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+            }
         } catch (Exception ignored) {
         }
     }

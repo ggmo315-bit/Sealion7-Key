@@ -1,8 +1,8 @@
 {
-  "versionCode": 48,
-  "versionName": "0.9.30",
+  "versionCode": 49,
+  "versionName": "0.9.31",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "앱 업데이트 후 백그라운드 상태 알림이 사라지던 문제 수정(알람으로 서비스 재시작)",
-  "apkSha": "f0d30da8f76b19d61644a177cb23ef0acae9ecde"
+  "notes": "업데이트 후 상태 알림 재시작 강화: 포그라운드 서비스 알람 + 안내 알림",
+  "apkSha": "960a7d94921ffc73f22976f778efc3a12f780f3f"
 }

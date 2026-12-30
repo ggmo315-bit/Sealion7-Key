@@ -164,6 +164,14 @@ public class MainActivity extends Activity {
         int sec = Prefs.autoRefresh(this);
         if (sec > 0) ui.postDelayed(autoTick, sec * 1000L);
         syncService();
+        if (Prefs.hasAccount(this) && !demo && (Prefs.proxEnabled(this) || Prefs.notifBg(this))) {
+            ui.postDelayed(() -> {
+                if (!ProximityService.running && Prefs.hasAccount(this)
+                        && (Prefs.proxEnabled(this) || Prefs.notifBg(this))) {
+                    syncService();
+                }
+            }, 1500);
+        }
         if (proxBtn != null) updateSettingLabels();
         updateBgIndicator();
         if (api != null && !demo && dashBox != null && dashBox.getVisibility() == View.VISIBLE) {
