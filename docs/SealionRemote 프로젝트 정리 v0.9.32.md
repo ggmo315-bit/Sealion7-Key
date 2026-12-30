@@ -1,7 +1,7 @@
-# 씨라이언7 리모컨(SealionRemote) 프로젝트 상세 정리 (v0.9.28)
+# 씨라이언7 리모컨(SealionRemote) 프로젝트 상세 정리 (v0.9.32)
 
 - 작성일: 2026-12-30
-- 기준 버전: **v0.9.28** (versionCode 46)
+- 기준 버전: **v0.9.32** (versionCode 50)
 - 패키지: `com.gmkim.sealionremote`
 - 앱 이름: 씨라이언7 리모컨 (비공식 앱)
 - 소스 로컬 경로: `~/repos/SealionRemote`
@@ -90,6 +90,10 @@ BYD 씨라이언7(Sealion 7)의 비공식 안드로이드 리모컨 앱입니다
 | v0.9.26 | 44 | 현기 홈의 백그라운드·공조온도를 제어 탭으로 이동, 상태 소비량 한자/중복 단위 수정 |
 | v0.9.27 | 45 | 현기 상태 탭에서 충전/주차브레이크/ABS 시스템 카드 제거 |
 | v0.9.28 | 46 | 업데이트 실패 수정 — blob 고유 주소 다운로드·APK 검증·설치 URI grant 보강 |
+| v0.9.29 | 47 | 상태 새로고침 감시 타이머(30초)와 "상태 업데이트 완료" 문구 |
+| v0.9.30 | 48 | 앱 업데이트 후 알람으로 백그라운드 서비스 재시작 |
+| v0.9.31 | 49 | 업데이트 후 상태 알림 재시작 강화(포그라운드 서비스 알람 + 안내 알림) |
+| v0.9.32 | 50 | 코드 전체 검증으로 찾은 안전·안정성 버그 수정(6.1절), **서명 키 변경** |
 
 ### 주요 사용자 요청과 반영 내용 (시간순)
 
@@ -119,6 +123,7 @@ BYD 씨라이언7(Sealion 7)의 비공식 안드로이드 리모컨 앱입니다
 - "다크모드 참고 GUI(기아 커넥티드), 표준·심플·현기 모드 버튼 / 현기 홈·제어·상태 탭" → v0.9.22~v0.9.24
 - "현기모드 오류·종료, 빨간 부분(시스템 카드) 제거, 소비량 한자 수정" → v0.9.25~v0.9.27
 - "업데이트가 잘 안 됨" → v0.9.28
+- "내용 확인하고 오류가 없는지 검증하고 수정" → 코드 전체 검증 후 v0.9.32 (기존 서명 키 분실로 새 키로 서명)
 
 ---
 
@@ -138,8 +143,8 @@ SealionRemote/
 │   ├── mipmap-*/ic_launcher*.png # 앱 아이콘(씨라이언7 뒷모습)
 │   └── values/strings.xml, widget_strings.xml
 ├── src/com/gmkim/sealionremote/
-│   ├── MainActivity.java      # 로그인·대시보드·설정·타일·다이얼로그 UI (약 2,900줄)
-│   ├── BydApi.java            # BYD 클라우드 API 클라이언트 (약 830줄)
+│   ├── MainActivity.java      # 로그인·대시보드·설정·타일·다이얼로그 UI (약 3,600줄)
+│   ├── BydApi.java            # BYD 클라우드 API 클라이언트 (약 960줄)
 │   ├── Prefs.java             # SharedPreferences 래퍼(설정·계정·타일·매크로 저장)
 │   ├── SecureStore.java       # Android Keystore AES-GCM 암호화 + 실패 시 대체 저장
 │   ├── ProximityService.java  # 포그라운드 서비스: 상태 갱신/경고/BLE 근접 자동화
@@ -149,6 +154,8 @@ SealionRemote/
 │   ├── Updater.java           # GitHub version.json 확인·APK 다운로드·설치 인텐트
 │   ├── ApkProvider.java       # 다운로드 APK를 설치 화면에 제공하는 ContentProvider
 │   ├── BootReceiver.java      # 부팅/앱 업데이트 후 서비스 재시작
+│   ├── RestartReceiver.java   # 업데이트 후 알람으로 서비스 재시작
+│   ├── PinGuard.java          # 제어 PIN 검증 공통 처리(PIN 오류 시 화면·위젯·서비스 모두 10분 중지)
 │   ├── BaseActionWidgetProvider.java # 위젯 공통(큰 아이콘+작은 라벨, 탭 시 백그라운드 실행)
 │   ├── WidgetDepart/Unlock/Lock/AirOn/AirOff.java # 1×1 위젯 5종
 │   ├── WidgetExecutor.java    # 위젯 명령 실행(로그인·명령 체인·알림)
@@ -184,7 +191,8 @@ cd ~/repos/SealionRemote
 - 필요한 것: Android build-tools(`aapt2`, `d8`, `zipalign`, `apksigner`), `android-30.jar`, JDK(Java 8 대상)
 - 기본 경로: `/tmp/opencode/android/build-tools`, `/tmp/opencode/android/platforms/android-30.jar`
   (환경변수 `BT`, `ANDROID_JAR`로 변경 가능)
-- 서명 키: `keys/sealionremote.keystore` (pass `remote`) — 없으면 자동 생성
+- 서명 키: `keys/sealionremote.keystore` (pass `remote`) — 없으면 자동 생성. **자동 생성된 새 키로 만든 APK는 기존 앱 위에 설치되지 않으므로** 배포용은 반드시 보관 중인 키를 넣고 빌드
+- `libs/` 폴더는 선택 사항(v0.9.32에서 폴더가 없으면 빌드가 메시지 없이 중단되던 문제 수정)
 - 앱 버전은 `AndroidManifest.xml`의 `android:versionCode` / `android:versionName`을 올려서 관리
 
 ### 4.2 JVM 테스트 (가짜 서버)
@@ -216,8 +224,8 @@ java -cp /tmp/opencode/testclasses com.gmkim.sealionremote.TestSequence
 
 - `TestCrypto` — pyBYD와 같은 암호화·서명·checkcode 벡터
 - `TestApi` — 로그인 → 차량 목록 → 실시간 상태 → GPS(중첩 `data` 파싱) → 제어 PIN 검증 → 제어 명령
-- `TestSequence` — 앞 단계(CLOSEWINDOW) 실패해도 LOCKDOOR가 정확히 1회 전송됨, 결과 조회 중 세션 오류(1002)에도 OPENDOOR가 재전송되지 않음, `controlStatus` 파싱 일관성
-- `TestProximity` — 서비스 시작 직후(미확인 상태) 첫 강한 신호로 잠금 해제하지 않음, 첫 이탈은 잠금, 접근 시 해제, 30초 쿨다운, 신호 소실 시 잠금, 블루투스 꺼짐/리셋은 이탈 아님, 유예·스누즈
+- `TestSequence` — 앞 단계(CLOSEWINDOW) 실패해도 LOCKDOOR가 정확히 1회 전송됨, 결과 조회 중 세션 오류(1002)에도 OPENDOOR가 재전송되지 않음, `controlStatus` 파싱 일관성, 결과 조회 중 연결이 끊기면 "결과 미확인"이고 재전송 없음, 거절된 비밀번호(3002)는 수동 재시도 전까지 서버로 다시 보내지 않음
+- `TestProximity` — 서비스 시작 직후(미확인 상태) 첫 강한 신호로 잠금 해제하지 않음, 첫 이탈은 잠금, 접근 시 해제, 30초 쿨다운, 신호 소실 시 잠금, 블루투스 꺼짐/리셋은 이탈 아님, 유예·스누즈, 신호 소실 뒤 약한 신호 한 번으로 해제하지 않음
 
 ---
 
@@ -242,7 +250,7 @@ java -cp /tmp/opencode/testclasses com.gmkim.sealionremote.TestSequence
 
 1. `pwdLogin` — 이메일·비밀번호로 로그인, 토큰·세션 획득
 2. `getAllListByUserId` — 차량 목록(VIN, energyType, vehicleFunLearnInfo 등)
-3. 실시간 상태: `/control/vehicleRealTimeRequest` → `requestSerial` → `/control/vehicleRealTimeResult` 폴링
+3. 실시간 상태: `/vehicleInfo/vehicle/vehicleRealTimeRequest` → `requestSerial` → `/vehicleInfo/vehicle/vehicleRealTimeResult` 폴링
 4. GPS: `/control/getGpsInfo` → `/control/getGpsInfoResult` 폴링 (응답의 중첩 `data` 객체를 펼쳐 사용)
 5. 제어 PIN 검증: `verifyControlPassword`
 6. 제어: `/control/remoteControl` (commandType + controlParamsMap) → `requestSerial` → `/control/remoteControlResult` 폴링
@@ -252,6 +260,8 @@ java -cp /tmp/opencode/testclasses com.gmkim.sealionremote.TestSequence
 - 세션 만료 코드(1002 등) 나 `1030` 토큰 갱신 코드 시 재로그인 후 재시도
 - `1008`: 세션 만료/혼잡 가능 → **읽기성 요청만** 60초에 1회 제한으로 재로그인 후 재시도. 제어 트리거(`/control/remoteControl`)는 1008에서 재전송하지 않음
 - 결과 폴링 중 세션 오류가 나면 명령을 다시 보내지 않고 `unknown`("결과 미확인")으로 반환
+- 결과 폴링 중 연결 오류(IOException)는 실패가 아님: 계속 조회하다 3회 연속이면 `unknown`으로 반환(v0.9.32, 이전에는 "실패"로 표시)
+- 로그인 3002로 거절된 이메일·비밀번호는 기억해 두고 `BydApi.clearRejectedLogin()`(로그인 버튼) 전까지 서버로 보내지 않음(v0.9.32)
 - `userType`(소유자/게스트) 거절 시 반대 역할로 1회 재시도. 두 번째도 거절이면 첫 오류를 유지하고 캐시하지 않음(성공 시에만 역할 캐시)
 - 제어 결과 판정은 `controlStatus()` 하나로 통일: `controlState`(0 대기, 1 성공, 그 외 실패·`res` 1 대기, 2/4 성공, 그 외 실패, `result`만 있으면 "미확인")
 
@@ -302,12 +312,29 @@ Claude·Gemini·GPT 3명이 v0.7.0을 독립 리뷰하고 서로 교차 확인�
    - 접근/이탈 확인 시간, 유예 시간, 자동 잠금 쉬기(스누즈) 지원
 3. **명령 체인**(`CommandSequence`): 창문·트렁크 닫기가 실패해도 `LOCKDOOR`를 반드시 시도, 단계별 결과 표시("창문 닫기 실패(...) · 잠금 완료")
 4. **부분/실패 응답 표시**: 4개 잠금 값이 모두 잠김(2)일 때만 "잠김", 창문 5개·문 6개가 명시적으로 닫힘일 때만 "모두 닫힘", 아니면 "미확인/일부 미확인". 상태 조회 실패 시 "미확인" 표시
-5. **대기 명령 재확인**: 전송 직전 설정(켜짐/시험 모드)과 이벤트 경과 시간(15초) 재확인
+5. **대기 명령 재확인**: 전송 직전 설정(켜짐/시험 모드)과 이벤트 경과 시간(15초) 재확인 (v0.9.32: 잠금은 120초까지 대기, 6.1절)
 6. **강도 설정 간격**: 열림 강도가 잠김 강도보다 6 dB 이상 높도록 설정 제한, 위반 시 자동화 중지 안내
 7. **BLE 복구**: 기기 선택 후 스캔 재시작, `onScanFailed` 재시도, 블루투스 상태 변경 리시버
 8. **BydApi 정리**: userType 거절 코드 반전·성공 시만 캐시, GPS `data` 중첩 병합, 1008 제한 재로그인, 폴링 세션 오류 시 명령 재전송 금지, `controlStatus` 통일, 핸들 열선 통일, energyType 기본 "0"
 9. **생명주기**: `onDestroy` 정리, 다이얼로그 표시 전 `isFinishing/isDestroyed` 확인, `startForeground()`를 먼저 호출
 10. **저장/알림**: 자격 암호화 실패 시 빈 값 저장 금지, 알림 ID 충돌 제거, 소리/무음 채널 분리, 잘못된 PIN 반복 제출 방지, 다차량 VIN 선택
+
+### 6.1 v0.9.32 코드 전체 검증과 수정 사항
+
+v0.9.31 소스 전체를 읽고 빌드·JVM 테스트로 확인한 뒤 수정했습니다(PR #1). 실기기·실차 검증은 하지 않았습니다.
+
+1. **위젯 리시버 비공개**: 위젯 5종이 `exported="true"`라 다른 앱이 잠금 해제 위젯을 호출할 수 있었음 → `exported="false"`
+2. **근접 평균 초기화**(`ProximityLogic.onWatchdog`): 신호 소실 시 EMA 평균을 버림. 이전에는 예전 강한 평균이 남아 약한 신호 한 번에 해제될 수 있었음
+3. **자동 잠금 대기**(`ProximityService`): 대기 한도를 해제 15초 / 잠금 120초로 분리. 잠금을 보내지 못하면 알림. 대기 중 스누즈가 켜졌으면 잠그지 않음
+4. **빈 매크로**(`Prefs.macroActions`): 기능을 모두 해제한 매크로가 기본 구성(잠금 해제 포함)을 실행하던 문제 수정. 위젯의 기본 구성 대체도 제거
+5. **거절된 비밀번호 재전송 방지**(`BydApi.login`): 3002 뒤 백그라운드 새로고침이 같은 비밀번호를 반복 전송하지 않음
+6. **PIN 보호 통합**(`PinGuard`): PIN 오류 기록·10분 중지를 화면뿐 아니라 위젯·백그라운드 서비스에도 적용
+7. **결과 미확인 구분**(`BydApi.command`): 결과 조회 중 연결 오류를 "실패"가 아닌 "결과 미확인"으로 처리
+8. **메인 스레드 네트워크**: `onResume`의 상태 새로고침을 실행기 스레드로 이동
+9. **상태 시각**: 공유 스냅샷은 5분 이내 것만 사용(`ProximityService.recentStatus()`), 화면의 기준 시각은 실제로 읽은 시각. 로그아웃·데모 전환 시 스냅샷 삭제
+10. **결과 문구 유지**: 명령 뒤 자동 새로고침이 결과 줄을 "상태 업데이트 완료"로 덮어쓰지 않음
+11. **자동 로그인 재시도**: 화면이 닫힌 뒤에는 재시도하지 않음(종료된 실행기에 작업을 넣던 문제)
+12. **기타**: 현기 모드 타일 색이 상태 갱신 때 표준 색으로 바뀌던 문제, `Updater`의 `version_code` 대체 키, 버튼 변경 안내의 내부 ID 표시, `build.sh`의 `libs/` 처리
 
 교차 확인에서 정정된 것: 스캔 콜백 스레드 경합설은 반박(콜백은 메인 스레드), 서버시각 보정설 반박, `startForeground` 미호출 크래시는 사실이지만 드문 경로, `isControlReady`의 `result` 불일치는 위험도 낮음 등.
 
@@ -318,7 +345,8 @@ Claude·Gemini·GPT 3명이 v0.7.0을 독립 리뷰하고 서로 교차 확인�
 ### 7.1 로그인·계정
 - 이메일·비밀번호·제어 PIN(6자리) 로그인. 자동 로그인 시 로딩 화면만 보이고, 실패하면 저장된 값으로 로그인 필드를 미리 채움
 - 자동 로그인 실패 시 2.5초 간격으로 1회 자동 재시도
-- PIN 오류 시 저장 계정은 유지하고 10분간 자동 로그인만 중지(수동 로그인은 가능)
+- PIN 오류 시 저장 계정은 유지하고 10분간 자동 로그인만 중지(수동 로그인은 가능). v0.9.32부터 위젯·백그라운드 서비스도 같은 10분 동안 PIN을 보내지 않음(`PinGuard`)
+- 3002로 거절된 비밀번호는 로그인 버튼을 누르기 전까지 자동으로 재전송하지 않음(v0.9.32)
 - 다차량 계정이면 차량 선택 다이얼로그
 - 자격 증명: `SecureStore`(Android Keystore AES-GCM)로 암호화 저장. Keystore 실패 시 앱 전용 대체 저장(b64)으로 폴백
 - 계정 국가 설정(KR/EU/AU/SA/UZ/NO), 로그아웃 시 저장 정보·자동 기능 정리
@@ -331,7 +359,7 @@ Claude·Gemini·GPT 3명이 v0.7.0을 독립 리뷰하고 서로 교차 확인�
 - 타일(기본 15개): 출차 준비, 하차 마무리, 닫고 잠금 / 잠금, 잠금 해제, 비상등 / 공조 켜기(온도 표시), 공조 끄기(STOP), 차 찾기 / 창문 닫기, 트렁크 열기, 트렁크 닫기 / 운전석 시트, 조수석 시트, 핸들 열선
 - 타일을 **길게 누르면** 메뉴: (공조 타일) 공조 설정 / (매크로) 구성 편집 / 기능 변경 / 이동(자리 바꾸기, 15자리 중 선택·점유 시 교환) / 삭제
 - 빈 자리에는 "+ 버튼 추가"가 나오고, 한 줄을 모두 비우면 그 줄이 사라져 아래 상태 창이 올라옴
-- 타일을 누르면 누르는 동안 흐려지고, 잠금/해제/공조/시트/핸들 열선은 활성 상태일 때 밝은 색+흰 테두리로 표시(상태가 바뀌면 짧은 삑 소리)
+- 타일을 누르면 누르는 동안 흐려지고, 잠금/해제/공조/시트/핸들 열선은 활성 상태일 때 밝은 색+흰 테두리로 표시(누를 때 기능별 소리, 결과는 완료음·실패음)
 - 공조 설정 다이얼로그(타일 길게 누르기): 공조 온도(−/+ 15~31°C), 지속 시간(10/15/20/25/30분), 공기(실내 순환/외기)
 
 ### 7.3 멀티기능(매크로) 타일
@@ -342,6 +370,7 @@ Claude·Gemini·GPT 3명이 v0.7.0을 독립 리뷰하고 서로 교차 확인�
   - 모두 닫기: 창문 닫기 → 트렁크 닫기
 - 길게 눌러 "구성 편집"에서 체크박스로 선택: 잠금 해제, 공조 켜기(시동 준비), 운전석/조수석 시트 열선(강/약), 핸들 열선 켜기, 창문 환기, 트렁크 열기, 비상등, 차 찾기, 창문 닫기, 트렁크 닫기, 공조 끄기, 문 잠금
 - 선택한 순서와 무관하게 안전한 순서(해제 → 공조 → 시트/핸들 → 창문/트렁크 → 공조 끄기 → 잠금)로 실행
+- 체크를 모두 해제하고 저장하면 아무것도 실행하지 않음(v0.9.32). 기본 구성은 "버튼 배치 초기화"로 복원
 
 ### 7.4 공조·시트
 - 공조: 온도 15~31°C, 지속 시간 10~30분, 순환/외기
@@ -355,6 +384,8 @@ Claude·Gemini·GPT 3명이 v0.7.0을 독립 리뷰하고 서로 교차 확인�
 - 접근 시: 문 잠금 해제(+원하면 공조 켜기), 이탈 시: 문 잠금(+원하면 공조 끄기)
 - "근접 시험(알림만)" 모드: 실제 명령 없이 감지 내용만 알림/기록
 - "잠깐 자동 잠금 쉬기": 10/30/60분 스누즈
+- 자동 잠금은 앞선 요청이 길어져도 120초까지 기다렸다 전송하고, 넘기면 "근접 자동 잠금을 보내지 못했어요" 알림(v0.9.32). 자동 해제는 15초가 지나면 보내지 않음
+- 신호 소실로 판정하면 신호 평균을 초기화해, 돌아온 약한 신호 한 번으로 해제하지 않음(v0.9.32)
 - 설정 화면에 근접 진단 표시: 현재 상태, 마지막 신호 세기/시각, 기준값, 스캔 상태, 위치 서비스·배터리 최적화 안내
 - 최근 동작 로그에 스캔 시작·첫 신호·자동 잠금/해제 결과 기록
 
@@ -363,7 +394,7 @@ Claude·Gemini·GPT 3명이 v0.7.0을 독립 리뷰하고 서로 교차 확인�
 - 경고: 배터리 낮음(기본 20%, 0이면 끔), 문·창문 열림(중복 알림 방지)
 - 알림은 별도 카드로 띄우지 않고 상시 상태 알림에 "알림 N건"과 마지막 내용을 합쳐 표시, "알림 지우기" 액션 버튼 제공(앱 상태 줄에도 alarmCount 표시)
 - 알림음: 옛날 원격시동기 느낌의 합성음(`res/raw/remote_start.ogg`), 알림음 설정이 켜져 있고 무음 모드가 아닐 때만 재생
-- 부팅/앱 업데이트 후 `BootReceiver`가 조건에 맞으면 서비스 재시작
+- 부팅/앱 업데이트 후 `BootReceiver`가 조건에 맞으면 서비스 재시작. 업데이트 직후에는 알람으로 한 번 더 시작을 시도하고 안내 알림 표시(v0.9.30·0.9.31)
 
 ### 7.7 화면 모드 3종 — 표준 / 심플 / 현기
 - `Prefs.ui_mode` (0=표준, 1=심플, 2=현기), 헤더 모드 버튼으로 순환. 기존 `simple_mode`는 심플 여부로 호환
@@ -375,7 +406,7 @@ Claude·Gemini·GPT 3명이 v0.7.0을 독립 리뷰하고 서로 교차 확인�
   - **제어**: 백그라운드 표시줄, 공조 온도 줄, 전체 기능 4열 그리드(`hyundaiAllGrid`, tileDefs 전 기능), 모든 자동 기능 정지, 결과
   - **상태**: `buildHyundaiStatusPanel` — 타이어 4곳 공기압(psi 변환), 후드/도어/윈도우/트렁크 상태, 총 주행거리, 최근 50km·누적 평균 전력 소비량(kWh/100km로 정규화), 차량 전체·도난 방지·주행·시동 상태 카드. 주지 않는 값은 미확인/—
   - 모드 전환 시 `statusBox.removeAllViews()`로 카드 뷰를 먼저 떼어내 중복 부모 오류 방지(v0.9.25)
-- **상태 새로고침**: `PullRefreshScrollView`로 맨 위에서 아래로 90dp 이상 당기면 `refreshStatus()`, `onResume` 시 자동 `refreshStatusNow()`, 화면 조회가 비정상/오프라인이면 `ProximityService.lastStatus` 공유 스냅샷 사용
+- **상태 새로고침**: `PullRefreshScrollView`로 맨 위에서 아래로 90dp 이상 당기면 `refreshStatus()`, `onResume` 시 자동 `refreshStatusNow()`(v0.9.32부터 실행기 스레드에서 실행), 화면 조회가 비정상/오프라인이면 5분 이내의 공유 스냅샷(`ProximityService.recentStatus()`) 사용. 30초 안에 응답이 없으면 "응답이 늦어요" 표시(v0.9.29)
 
 ### 7.8 자동 업데이트
 - 설정 → "업데이트 (GitHub)" 버튼: `version.json`을 읽어 현재 versionCode와 비교
@@ -383,11 +414,12 @@ Claude·Gemini·GPT 3명이 v0.7.0을 독립 리뷰하고 서로 교차 확인�
 - v0.9.28: version.json의 `apkSha`(git blob sha)로 GitHub git blobs API에서 받아 raw.githubusercontent 캐시(5분)에 옛 APK가 남는 문제 해결. 실패 시 raw/github raw URL 재시도. 받은 APK는 `PackageManager.getPackageArchiveInfo`로 패키지명·versionCode 검증. 설치 인텐트에 `ClipData` URI grant 추가
 - version.json 예시: `versionCode`, `versionName`, `apk`, `apkSha`, `minSdk`, `notes`
 - "알 수 없는 앱 설치" 권한이 없으면 설정 화면으로 안내
+- **v0.9.32에서 서명 키가 바뀜**: v0.9.31 이하에서는 앱 안 업데이트로 받은 APK가 설치 단계에서 실패하므로, 기존 앱 삭제 후 새로 설치해야 함
 - 저장소가 공개여야 동작(raw.githubusercontent.com 접근). 현재 공개로 설정됨
 - 새 버전 배포 순서:
   1. `AndroidManifest.xml`의 `versionCode`/`versionName` 올리고 `./build.sh`
   2. 저장소 루트에 `Sealion7-Key.apk`로 복사
-  3. `version.json`의 `versionCode`/`versionName`/`notes` 갱신
+  3. `version.json`의 `versionCode`/`versionName`/`notes`/`apkSha`(`git hash-object Sealion7-Key.apk`) 갱신
   4. 소스와 함께 커밋·푸시(`main`)
 - GitHub 저장소: <https://github.com/ggmo315-bit/Sealion7-Key>
 
@@ -397,12 +429,13 @@ Claude·Gemini·GPT 3명이 v0.7.0을 독립 리뷰하고 서로 교차 확인�
 ### 7.10 홈 화면 위젯 5종
 - `WidgetDepart`, `WidgetUnlock`, `WidgetLock`, `WidgetAirOn`, `WidgetAirOff`가 `BaseActionWidgetProvider` 상속
 - 레이아웃: 1칸(min 40dp), 아이콘+작은 글씨(9sp). 탭 시 `WidgetExecutor.run()`이 백그라운드에서 새 BydApi 로그인·명령 체인 실행, 결과는 `ProximityService.announceCommand`(알림/소리)와 토스트
-- 출차 준비 위젯은 Prefs.macroActions("depart") 구성(기본 잠금 해제+공조 켜기)을 그대로 실행. 잠금 위젯은 설정의 잠글 때 창문/트렁크 옵션 반영
+- 출차 준비 위젯은 Prefs.macroActions("depart") 구성(기본 잠금 해제+공조 켜기)을 그대로 실행하고, 구성을 비워 두었으면 실행하지 않음. 잠금 위젯은 설정의 잠글 때 창문/트렁크 옵션 반영
+- 위젯 리시버는 `exported="false"`(v0.9.32): 홈 화면의 탭과 시스템 갱신만 받고 다른 앱의 호출은 받지 않음
 - 위젯 탭은 앱 UI와 별개 프로세스 컴포넌트로 동작하며 로그인 정보·제어 PIN이 저장되어 있어야 함
 
 ### 7.11 세션 자동 복구·상태 동기화
 - 백그라운드: `ProximityService.doStatusRefresh()` 실패 시 api/session 비우고 1회 재로그인 후 재시도, 2차 실패는 최근 동작에 이유 기록 + "상태 확인 실패" 표시(v0.9.19)
-- 화면: `MainActivity.refreshStatusNowRetry()` 실패 시 새 BydApi 로그인·차량 재선택 후 1회 재확인(v0.9.20). 성공 스냅샷은 `ProximityService.lastStatus`에도 저장되어 화면 조회가 offline이면 화면이 공유 스냅샷 사용(v0.9.21)
+- 화면: `MainActivity.refreshStatusNowRetry()` 실패 시 새 BydApi 로그인·차량 재선택 후 1회 재확인(v0.9.20). 성공 스냅샷은 `ProximityService.lastStatus`에도 저장되어 화면 조회가 offline이면 화면이 공유 스냅샷 사용(v0.9.21). v0.9.32부터 5분 넘은 스냅샷은 쓰지 않고, 표시 시각은 스냅샷을 읽은 시각
 
 ---
 
@@ -414,7 +447,7 @@ Claude·Gemini·GPT 3명이 v0.7.0을 독립 리뷰하고 서로 교차 확인�
 | 항목 | 키(기본값) |
 |---|---|
 | 이메일/비밀번호/PIN | `email`, `pw`, `pin` (암호화) |
-| 자동 상태 확인 | `auto_refresh` (60초) |
+| 자동 상태 확인 | `auto_refresh` (0=끔. 백그라운드 서비스는 끔일 때 60초) |
 | 공조 온도 | `climate_temp` (22) |
 | 공조 지속시간 | `climate_dur` 코드 1~5 (20분) |
 | 공조 공기 | `climate_cycle` (2=실내 순환) |
@@ -447,7 +480,7 @@ Claude·Gemini·GPT 3명이 v0.7.0을 독립 리뷰하고 서로 교차 확인�
 5. **로그인 3002**: 이메일·비밀번호 불일치. 5회 실패 시 계정이 잠길 수 있어 공식 앱에서 비밀번호를 먼저 확인해야 함. 앱은 로그인 성공 시에만 계정을 저장하고, PIN 오류 시 자동 로그인을 잠시 멈춤.
 6. **알림 권한/배터리 최적화**: 화면 꺼짐에서 근접 자동화·상시 알림이 안정적으로 동작하려면 알림 권한, 위치 권한, 위치 서비스 켜짐, 배터리 최적화 예외가 필요할 수 있음(설정에 진단 표시 있음).
 7. **공개 저장소 필요**: 자동 업데이트는 공개 GitHub raw 주소를 사용. 저장소가 비공개가 되면 업데이트 확인이 404로 실패함.
-8. **저장소에 키 파일 없음**: APK 서명 키(`keys/`)는 GitHub에 올리지 않음. 새 버전은 같은 키로 서명해야 기존 앱 위에 업데이트 설치가 됨.
+8. **저장소에 키 파일 없음**: APK 서명 키(`keys/`)는 GitHub에 올리지 않음. 새 버전은 같은 키로 서명해야 기존 앱 위에 업데이트 설치가 됨. v0.9.31까지 쓰던 키는 분실되어 **v0.9.32부터 새 키**(인증서 SHA-256 `57b805be…dfa55d51`)로 서명함. 이 키 파일은 따로 보관해야 하며, 다시 잃으면 또 삭제 후 재설치가 필요함.
 9. **targetSdk 28 / Android 최신 버전**: 최신 Android에서 백그라운드 실행·설치 권한 정책이 다를 수 있음.
 
 ---
@@ -470,13 +503,17 @@ Claude·Gemini·GPT 3명이 v0.7.0을 독립 리뷰하고 서로 교차 확인�
 | 현기 모드 전환 시 종료 | v0.9.25에서 상태 카드 뷰 재부착 순서 수정 |
 | 앱 업데이트가 안 됨/예전 버전 설치 | raw.githubusercontent 5분 캐시. v0.9.28에서 git blob 고유 주소 다운로드·APK 검증·URI grant로 수정. 그 이전 버전은 새 APK 수동 설치 1회 |
 | 상태 소비량이 한자(度/百公里)로 나옴 | v0.9.26에서 숫자만 파싱해 kWh/100km로 정규화 |
+| v0.9.32 설치가 안 됨(앱이 설치되지 않음) | 서명 키 변경. v0.9.31 이하 앱을 삭제한 뒤 새로 설치(로그인·설정·위젯 다시 입력) |
+| 명령이 "결과 미확인"으로 나옴 | 명령은 전송됐지만 결과 조회 중 연결이 끊김(v0.9.32). 새로고침으로 차량 상태 확인 후 필요하면 다시 전송 |
+| 위젯·근접 자동화가 "제어 PIN 오류로 n분간 멈췄어요" | PIN 오류 후 10분 보호(v0.9.32). 앱을 열어 PIN을 확인하고 로그인 |
+| "근접 자동 잠금을 보내지 못했어요" 알림 | 앞선 요청이 2분 넘게 걸려 잠금을 보내지 못함(v0.9.32). 차 문 잠금을 직접 확인 |
 
 ---
 
 ## 11. 참고 자료·문서 위치
 
-- 사용 매뉴얼(v0.9.28 기준): `~/repos/SealionRemote/manual/manual_v0.9.28.html`, `manual/build_manual_v093.py`(v0.9.28 생성), 화면 미리보기 `manual/hyundai_preview.png`
-- 프로젝트 정리(v0.9.28): `docs/SealionRemote 프로젝트 정리 v0.9.28.md`
+- 사용 매뉴얼(v0.9.32 기준): 저장소 `docs/씨라이언7 리모컨 앱 사용 매뉴얼 v0.9.32.html`, 생성 스크립트 `docs/build_manual_v093.py`(v0.9.32 내용), 화면 미리보기 `manual/hyundai_preview.png`
+- 프로젝트 정리(v0.9.32): `docs/SealionRemote 프로젝트 정리 v0.9.32.md`
 - 리뷰 브리프: `manual/REVIEW_BRIEF.md`, 리뷰 종합: `manual/review_결과_종합.md`
 - 버전별 화면 미리보기: `preview/앱 화면 미리보기 v*.png`, `preview/simple_mode_v0.8.7.html`
 - 내부 작업 노트: `~/agent-state/notes/sealionremote.md` (변경 이력 상세)
