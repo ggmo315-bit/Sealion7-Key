@@ -1,7 +1,7 @@
 {
-  "versionCode": 31,
-  "versionName": "0.9.13",
+  "versionCode": 32,
+  "versionName": "0.9.14",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "홈 화면 위젯 5종 추가(출차 준비·잠금 해제·잠금·공조 켜기·공조 끄기), 아이콘만 표시"
+  "notes": "위젯 한 칸 크기·작은 글씨 추가, 앱 아이콘 글씨 제거 및 확대"
 }

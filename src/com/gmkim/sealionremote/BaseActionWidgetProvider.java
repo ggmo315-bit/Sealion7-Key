@@ -23,10 +23,22 @@ abstract class BaseActionWidgetProvider extends AppWidgetProvider {
         for (int id : appWidgetIds) updateOne(context, manager, id);
     }
 
+    private String labelFor() {
+        switch (actionId()) {
+            case "depart": return "출차 준비";
+            case "unlock": return "잠금 해제";
+            case "lock": return "잠금";
+            case "air_on": return "공조 켜기";
+            case "air_off": return "공조 끄기";
+            default: return "";
+        }
+    }
+
     private void updateOne(Context context, AppWidgetManager manager, int id) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_button);
         views.setImageViewResource(R.id.widget_icon, iconRes());
         views.setInt(R.id.widget_icon, "setColorFilter", iconColor());
+        views.setTextViewText(R.id.widget_label, labelFor());
         Intent click = new Intent(context, getClass());
         click.setAction(ACTION_CLICK);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
