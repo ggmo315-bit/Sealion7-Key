@@ -307,6 +307,12 @@ public class ProximityService extends Service {
         if (s != null && running) {
             s.lastAlertText = "최근 동작: " + text + " (" + s.timeStr(System.currentTimeMillis()) + ")";
             s.refreshStatusNotification();
+            // Read the car again soon, so the highlighted buttons follow the command.
+            Handler h = s.netH;
+            if (h != null) {
+                h.removeCallbacks(s.statusTick);
+                h.postDelayed(s.statusTick, 4000L);
+            }
             Notifier.playSound(c, soundRes);
         } else {
             Notifier.alertWithSound(c, Notifier.ID_CMD, "씨라이언7 리모컨", text, soundRes);
@@ -911,6 +917,8 @@ public class ProximityService extends Service {
                     }
                 }
                 Prefs.setLastUnlock(this, now);
+                netH.removeCallbacks(statusTick);
+                netH.postDelayed(statusTick, 4000L);
                 Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 해제 완료 (감지 후 "
                         + Math.max(0, (now - eventAtMs) / 1000) + "초, 전송 대기 "
                         + Math.max(0, (startedAt - eventAtMs) / 1000) + "초)");
@@ -943,6 +951,8 @@ public class ProximityService extends Service {
                     }
                 }
                 Prefs.setLastLock(this, now);
+                netH.removeCallbacks(statusTick);
+                netH.postDelayed(statusTick, 4000L);
                 Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 완료" + (lostSignal ? " (신호 소실)" : ""));
                 if (lostSignal) {
                     // Signal vanished: the lock was sent, but ask the user to confirm.

@@ -177,7 +177,33 @@ final class Notifier {
         v.setOnClickPendingIntent(R.id.nb_lock, BaseActionWidgetProvider.notifClick(c, WidgetLock.class));
         v.setOnClickPendingIntent(R.id.nb_air_on, BaseActionWidgetProvider.notifClick(c, WidgetAirOn.class));
         v.setOnClickPendingIntent(R.id.nb_air_off, BaseActionWidgetProvider.notifClick(c, WidgetAirOff.class));
+        // Highlight the buttons that match the car's last known state (lock, climate).
+        java.util.Map<String, Object> rt = ProximityService.recentStatus();
+        int lock = lockState(rt);
+        long air = rt == null ? 0 : BydApi.lng(rt.get("airRunState"));
+        mark(v, R.id.nb_unlock, lock == 1);
+        mark(v, R.id.nb_lock, lock == 2);
+        mark(v, R.id.nb_air_on, air == 1);
+        mark(v, R.id.nb_air_off, air == 2);
         return v;
+    }
+
+    private static void mark(RemoteViews v, int id, boolean active) {
+        v.setInt(id, "setBackgroundResource", active ? R.drawable.notif_btn_on : R.drawable.widget_bg);
+        v.setTextColor(id, active ? 0xFFFFFFFF : 0xFF9FB4C6);
+    }
+
+    /** 0 unknown, 1 any door unlocked, 2 all four doors locked. */
+    private static int lockState(java.util.Map<String, Object> rt) {
+        if (rt == null) return 0;
+        String[] keys = {"leftFrontDoorLock", "rightFrontDoorLock", "leftRearDoorLock", "rightRearDoorLock"};
+        int locked = 0;
+        for (String k : keys) {
+            long x = BydApi.lng(rt.get(k));
+            if (x == 1) return 1;
+            if (x == 2) locked++;
+        }
+        return locked == 4 ? 2 : 0;
     }
 
     static Notification buildStatus(Context c, String text, boolean showClear) {
