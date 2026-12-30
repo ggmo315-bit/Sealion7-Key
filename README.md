@@ -3,13 +3,13 @@
 BYD 씨라이언7(Sealion 7) 비공식 안드로이드 리모컨 앱입니다. BYD 클라우드 API(해외/한국 엔드포인트)를 사용합니다.
 
 ## 최신 버전
-- 현재 배포: **v0.9.29** (versionCode 47)
+- 현재 배포: **v0.9.30** (versionCode 48)
 - 앱 설치 파일: [Sealion7-Key.apk](Sealion7-Key.apk)
 - 앱 내 **설정 → 업데이트 (GitHub)** 버튼이 이 저장소의 `version.json`을 읽어 상위 버전일 때 APK를 내려받아 설치합니다.
 
 ## 문서
-- [프로젝트 상세 정리 (v0.9.29)](docs/SealionRemote%20프로젝트%20정리%20v0.9.29.md)
-- [사용 매뉴얼 (v0.9.29, HTML)](docs/씨라이언7%20리모컨%20앱%20사용%20매뉴얼%20v0.9.29.html)
+- [프로젝트 상세 정리 (v0.9.30)](docs/SealionRemote%20프로젝트%20정리%20v0.9.30.md)
+- [사용 매뉴얼 (v0.9.30, HTML)](docs/씨라이언7%20리모컨%20앱%20사용%20매뉴얼%20v0.9.30.html)
 - 매뉴얼 생성 스크립트: `docs/gen_screens_v093.py`, `docs/build_manual_v093.py`, 화면 이미지 `docs/093_*.png`
 
 ## 빌드
@@ -34,5 +34,5 @@ Android build-tools(aapt2, d8, apksigner)와 android-30 platform jar가 필요�
 - 실제 차량 제어는 본인 책임으로 사용하세요. 근접 자동화는 먼저 "근접 시험(알림만)"으로 검증하기를 권장합니다.
 
 ## 문서
-- [프로젝트 상세 정리 v0.9.29](docs/SealionRemote%20프로젝트%20정리%20v0.9.29.md)
-- [사용 매뉴얼 v0.9.29](docs/씨라이언7%20리모컨%20앱%20사용%20매뉴얼%20v0.9.29.html)
+- [프로젝트 상세 정리 v0.9.30](docs/SealionRemote%20프로젝트%20정리%20v0.9.30.md)
+- [사용 매뉴얼 v0.9.30](docs/씨라이언7%20리모컨%20앱%20사용%20매뉴얼%20v0.9.30.html)

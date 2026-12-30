@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gmkim.sealionremote"
-    android:versionCode="47"
-    android:versionName="0.9.29">
+    android:versionCode="48"
+    android:versionName="0.9.30">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
 
@@ -32,6 +32,10 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".RestartReceiver"
+            android:exported="false" />
 
         <provider
             android:name=".ApkProvider"

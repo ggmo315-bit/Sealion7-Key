@@ -1,8 +1,8 @@
 {
-  "versionCode": 47,
-  "versionName": "0.9.29",
+  "versionCode": 48,
+  "versionName": "0.9.30",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "상태 확인이 멈추지 않게 30초 제한·완료/실패 표시, 응답 대기시간 단축",
-  "apkSha": "8fdbd29525961446804b0e1f3046d7409d417d6f"
+  "notes": "앱 업데이트 후 백그라운드 상태 알림이 사라지던 문제 수정(알람으로 서비스 재시작)",
+  "apkSha": "f0d30da8f76b19d61644a177cb23ef0acae9ecde"
 }
