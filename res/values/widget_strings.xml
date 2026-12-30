@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_depart">출차 준비</string>
+    <string name="widget_unlock">잠금 해제</string>
+    <string name="widget_lock">잠금</string>
+    <string name="widget_air_on">공조 켜기</string>
+    <string name="widget_air_off">공조 끄기</string>
+    <string name="widget_description">씨라이언7 리모컨 바로 실행</string>
+</resources>
