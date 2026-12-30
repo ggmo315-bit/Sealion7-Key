@@ -1,8 +1,8 @@
 {
-  "versionCode": 50,
-  "versionName": "0.9.32",
+  "versionCode": 51,
+  "versionName": "0.9.33",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "안전·안정성 버그 수정. 서명 키가 바뀌어 v0.9.31 이하는 앱 삭제 후 재설치가 필요합니다",
-  "apkSha": "4419376600f1c527d12f923a8f13318a972afb23"
+  "notes": "근접 자동 잠금 안정화(절전 중 신호 소실 감지, 잠금 재시도), 상시 알림에 명령 버튼 추가",
+  "apkSha": "ae479150fffe6e662a8b30455c237ba715e86555"
 }
