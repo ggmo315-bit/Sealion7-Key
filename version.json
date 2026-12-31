@@ -1,8 +1,8 @@
 {
-  "versionCode": 57,
-  "versionName": "0.9.39",
+  "versionCode": 59,
+  "versionName": "0.9.41",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "알림 버튼을 출차·문(잠금/해제 토글)·근접 자동화 3개로 정리하고 크기 확대",
-  "apkSha": "83a21cec2f7a313c5ba28c67a62f4d270e11bbe1"
+  "notes": "버튼 명령 뒤 앱이 종료되던 문제 수정, 자동 잠금 재시도, 시작 직후 불필요한 잠금 제거, 시험 기능: 접근 시 차 블루투스 다시 연결",
+  "apkSha": "c53bd457ab0fc3565ed4b87e09a167f8cf1270b0"
 }

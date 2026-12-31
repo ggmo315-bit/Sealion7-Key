@@ -445,6 +445,10 @@ final class Prefs {
     static boolean proxAutoAirOff(Context c) { return sp(c).getBoolean(KEY_PROX_AIR_OFF, false); }
     static void setProxAutoAirOff(Context c, boolean on) { sp(c).edit().putBoolean(KEY_PROX_AIR_OFF, on).apply(); }
 
+    /** Experimental: after an automatic unlock of a remote-started car, cycle Bluetooth so the phone reconnects. */
+    static boolean proxBtReconnect(Context c) { return sp(c).getBoolean("prox_bt_reconnect", false); }
+    static void setProxBtReconnect(Context c, boolean on) { sp(c).edit().putBoolean("prox_bt_reconnect", on).apply(); }
+
     /** Dry run: notify what proximity would do, without sending any car command. */
     static boolean proxDryRun(Context c) { return sp(c).getBoolean(KEY_PROX_DRY, false); }
     static void setProxDryRun(Context c, boolean on) { sp(c).edit().putBoolean(KEY_PROX_DRY, on).apply(); }

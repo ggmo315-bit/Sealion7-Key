@@ -39,6 +39,8 @@ final class ProximityLogic {
     private float smoothed = Float.NaN;
     private long farSince = 0;
     private long belowSince = 0;
+    /** While unknown: a strong signal was seen, so a later weak one really is "leaving". */
+    private boolean sawNear = false;
     private long lastScanAt = 0;
     private long lastUnlockAt = 0;
     private long lastLockAt = 0;
@@ -57,6 +59,7 @@ final class ProximityLogic {
         smoothed = Float.NaN;
         farSince = 0;
         belowSince = 0;
+        sawNear = false;
     }
 
     /** Called when a scan starts: unknown again, silence counts from now. */
@@ -77,6 +80,15 @@ final class ProximityLogic {
         farSince = 0;
     }
 
+    /** The scan was restarted on purpose right after an unlock: still next to the car. */
+    synchronized void keepNearAfterRestart(long now) {
+        state = STATE_NEAR;
+        smoothed = Float.NaN;
+        farSince = 0;
+        lastUnlockAt = now;
+        lastScanAt = now;
+    }
+
     /** Feed one BLE advertisement RSSI. Returns ACTION_*. */
     synchronized int onRssi(int rssi, long now, int openTh, int lockTh, long confirmMs, long graceMs, boolean snooze) {
         lastScanAt = now;
@@ -89,6 +101,7 @@ final class ProximityLogic {
         if (smoothed >= openTh) {
             farSince = 0;
             belowSince = 0;
+            if (state == STATE_UNKNOWN) sawNear = true;
             if (state == STATE_FAR && (lastLockAt == 0 || now - lastLockAt >= UNLOCK_COOLDOWN_MS)) {
                 state = STATE_NEAR;
                 lastUnlockAt = now;
@@ -101,10 +114,12 @@ final class ProximityLogic {
             if (now - farSince < confirmMs) return ACTION_NONE;
             farSince = 0;
             if (state == STATE_UNKNOWN) {
-                // First departure after start: we never unlocked, but locking on
-                // leaving is always safe and keeps "leave → lock" working right away.
+                // First departure after a (re)start: lock only when the phone was seen
+                // next to the car since then. A start that only ever hears a weak
+                // signal (phone at home, car parked outside) must not lock a car the
+                // user may just have opened from the app.
                 state = STATE_FAR;
-                if (snooze) return ACTION_NONE;
+                if (snooze || !sawNear) return ACTION_NONE;
                 lastLockAt = now;
                 return ACTION_LOCK;
             }
