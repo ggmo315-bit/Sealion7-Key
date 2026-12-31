@@ -1,8 +1,8 @@
 {
-  "versionCode": 57,
-  "versionName": "0.9.39",
+  "versionCode": 58,
+  "versionName": "0.9.40",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "알림 버튼을 출차·문(잠금/해제 토글)·근접 자동화 3개로 정리하고 크기 확대",
-  "apkSha": "83a21cec2f7a313c5ba28c67a62f4d270e11bbe1"
+  "notes": "버튼 명령 뒤 앱이 종료되던 문제 수정, 자동 잠금 재시도, 시작 직후 불필요한 잠금 제거",
+  "apkSha": "926103d3bfe1228dddcd8e4020f1991eb0f8688f"
 }
