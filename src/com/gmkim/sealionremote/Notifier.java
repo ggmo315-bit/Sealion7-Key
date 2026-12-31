@@ -173,19 +173,27 @@ final class Notifier {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.notif_status);
         v.setTextViewText(R.id.notif_text, text);
         v.setOnClickPendingIntent(R.id.nb_depart, BaseActionWidgetProvider.notifClick(c, WidgetDepart.class));
-        v.setOnClickPendingIntent(R.id.nb_unlock, BaseActionWidgetProvider.notifClick(c, WidgetUnlock.class));
-        v.setOnClickPendingIntent(R.id.nb_lock, BaseActionWidgetProvider.notifClick(c, WidgetLock.class));
-        v.setOnClickPendingIntent(R.id.nb_air_on, BaseActionWidgetProvider.notifClick(c, WidgetAirOn.class));
-        v.setOnClickPendingIntent(R.id.nb_air_off, BaseActionWidgetProvider.notifClick(c, WidgetAirOff.class));
-        // Highlight the buttons that match the car's last known state (lock, climate).
+        Intent prox = new Intent(c, ProximityService.class);
+        prox.setAction(ProximityService.ACTION_TOGGLE_PROX);
+        v.setOnClickPendingIntent(R.id.nb_prox, PendingIntent.getForegroundService(c, 2, prox,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        // Highlight the buttons that match the last known state (door lock, automation on).
         java.util.Map<String, Object> rt = ProximityService.recentStatus();
         int lock = lockState(rt);
-        long air = rt == null ? 0 : BydApi.lng(rt.get("airRunState"));
-        mark(v, R.id.nb_depart, "depart", false);
-        mark(v, R.id.nb_unlock, "unlock", lock == 1);
-        mark(v, R.id.nb_lock, "lock", lock == 2);
-        mark(v, R.id.nb_air_on, "air_on", air == 1);
-        mark(v, R.id.nb_air_off, "air_off", air == 2);
+        mark(v, R.id.nb_depart, isPending("depart"), false);
+        // One door button: it shows the current state and a tap sends the opposite.
+        // Only a car known to be locked is opened; otherwise the tap locks (the safe side).
+        // "Sending" ends as soon as the car reports the state that was asked for.
+        boolean doorPending = (isPending("lock") && lock != 2) || (isPending("unlock") && lock != 1);
+        v.setTextViewText(R.id.nb_door, doorPending ? "문\n보내는 중…"
+                : lock == 2 ? "문 잠김\n눌러서 열기"
+                : lock == 1 ? "문 열림\n눌러서 잠금" : "문 상태 모름\n눌러서 잠금");
+        v.setOnClickPendingIntent(R.id.nb_door, BaseActionWidgetProvider.notifClick(c,
+                lock == 2 ? WidgetUnlock.class : WidgetLock.class));
+        mark(v, R.id.nb_door, doorPending, lock == 2);
+        boolean proxOn = Prefs.proxEnabled(c);
+        v.setTextViewText(R.id.nb_prox, proxOn ? "근접 자동화\n켜짐" : "근접 자동화\n꺼짐");
+        mark(v, R.id.nb_prox, false, proxOn);
         return v;
     }
 
@@ -207,10 +215,9 @@ final class Notifier {
     }
 
     /** Full colour = the car is in that state, half-way = pressed and being sent, dark = off. */
-    private static void mark(RemoteViews v, int id, String actionId, boolean active) {
-        boolean pending = !active && isPending(actionId);
-        v.setInt(id, "setBackgroundResource", active ? R.drawable.notif_btn_on
-                : pending ? R.drawable.notif_btn_pending : R.drawable.widget_bg);
+    private static void mark(RemoteViews v, int id, boolean pending, boolean active) {
+        v.setInt(id, "setBackgroundResource", pending ? R.drawable.notif_btn_pending
+                : active ? R.drawable.notif_btn_on : R.drawable.widget_bg);
         v.setTextColor(id, active || pending ? 0xFFFFFFFF : 0xFF9FB4C6);
     }
 

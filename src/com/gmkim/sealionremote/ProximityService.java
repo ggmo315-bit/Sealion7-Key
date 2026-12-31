@@ -43,6 +43,8 @@ public class ProximityService extends Service {
     public static final String ACTION_CLEAR_ALERTS = "clear_alerts";
     /** Alarm wake-up so the signal-loss check also runs while the phone sleeps. */
     public static final String ACTION_WATCHDOG = "watchdog";
+    /** Status notification button: turn proximity automation on or off. */
+    public static final String ACTION_TOGGLE_PROX = "toggle_prox";
     /** Set when the start comes from the visible app (not boot/update/alarm). */
     public static final String EXTRA_FROM_APP = "from_app";
     private static final long SILENT_SCAN_RESTART_MS = 30000L;
@@ -185,6 +187,7 @@ public class ProximityService extends Service {
             });
             return START_STICKY;
         }
+        if (ACTION_TOGGLE_PROX.equals(action)) toggleProximity();
         boolean stopAction = ACTION_STOP.equals(action);
         boolean want = !stopAction
                 && Prefs.hasAccount(this)
@@ -336,6 +339,29 @@ public class ProximityService extends Service {
         // Draw once more after the half-way colour has run out.
         Handler h = s.netH;
         if (h != null) h.postDelayed(s::refreshStatusNotification, 13000L);
+    }
+
+    /** Notification button: flip proximity automation, keeping the notification itself. */
+    private void toggleProximity() {
+        boolean on = !Prefs.proxEnabled(this);
+        String t = timeStr(System.currentTimeMillis());
+        if (on) {
+            // Turning it on can end in the car unlocking: not from a locked phone.
+            android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            if (km != null && km.isKeyguardLocked()) {
+                lastAlertText = "근접 자동화: 폰 잠금을 풀고 눌러 주세요 (" + t + ")";
+                Notifier.playSound(this, R.raw.snd_fail);
+                diag("toggle prox refused: phone locked");
+                return;
+            }
+        }
+        Prefs.setProxEnabled(this, on);
+        // Without this, turning it off could stop the service and remove the button.
+        Prefs.setNotifBg(this, true);
+        if (!on) Prefs.setProxSnoozeUntil(this, 0);
+        lastAlertText = "최근 동작: 근접 자동화 " + (on ? "켬" : "끔") + " (" + t + ")";
+        Prefs.appendAction(this, t + " 근접 자동화 " + (on ? "켬" : "끔") + " (알림 버튼)");
+        Notifier.playSound(this, R.raw.snd_ok);
     }
 
     private void diag(String msg) {
