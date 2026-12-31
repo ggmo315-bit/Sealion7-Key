@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
     private TextView statLockVal, statBattVal, statRangeVal, statTempVal;
     private ImageView statLockIcon;
     private Button lockWinBtn, lockTrunkBtn, lowBattBtn;
-    private Button proxBtn, proxDryBtn, deviceBtn, openRssiBtn, lockRssiBtn, graceBtn, confirmBtn2, snoozeBtn, airOnBtn, airOffBtn;
+    private Button proxBtn, proxDryBtn, deviceBtn, openRssiBtn, lockRssiBtn, graceBtn, confirmBtn2, snoozeBtn, airOnBtn, airOffBtn, btReconnectBtn;
     private Button bgBtn, alertsBtn, cmdBtn, soundBtn, volumeBtn;
     private Button bgIndicator, battOptBtn, lostBtn, simpleBtn, updateBtn;
     private volatile boolean updating = false;
@@ -1765,6 +1765,14 @@ public class MainActivity extends Activity {
             updateSettingLabels();
         });
         addToPage(pageProx, "접근 시 공조 켜기", airOnBtn);
+        btReconnectBtn = smallButton("", v -> {
+            Prefs.setProxBtReconnect(this, !Prefs.proxBtReconnect(this));
+            updateSettingLabels();
+            setResult(Prefs.proxBtReconnect(this)
+                    ? "시험 기능: 원격 시동(공조 켜짐) 상태에서 자동 잠금 해제 후 폰 블루투스를 껐다 켜요"
+                    : "차 블루투스 다시 연결을 껐어요");
+        });
+        addToPage(pageProx, "접근 시 차 블루투스 다시 연결 (시험)", btReconnectBtn);
 
         airOffBtn = smallButton("", v -> {
             Prefs.setProxAutoAirOff(this, !Prefs.proxAutoAirOff(this));
@@ -1985,6 +1993,7 @@ public class MainActivity extends Activity {
             snoozeBtn.setText("안 쉼");
         }
         airOnBtn.setText(Prefs.proxAutoAirOn(this) ? "켜짐" : "꺼짐");
+        if (btReconnectBtn != null) btReconnectBtn.setText(Prefs.proxBtReconnect(this) ? "켜짐" : "꺼짐");
         airOffBtn.setText(Prefs.proxAutoAirOff(this) ? "켜짐" : "꺼짐");
         bgBtn.setText(Prefs.notifBg(this) ? "켜짐" : "꺼짐");
         alertsBtn.setText(Prefs.notifAlerts(this) ? "켜짐" : "꺼짐");

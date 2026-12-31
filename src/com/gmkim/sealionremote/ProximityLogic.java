@@ -80,6 +80,15 @@ final class ProximityLogic {
         farSince = 0;
     }
 
+    /** The scan was restarted on purpose right after an unlock: still next to the car. */
+    synchronized void keepNearAfterRestart(long now) {
+        state = STATE_NEAR;
+        smoothed = Float.NaN;
+        farSince = 0;
+        lastUnlockAt = now;
+        lastScanAt = now;
+    }
+
     /** Feed one BLE advertisement RSSI. Returns ACTION_*. */
     synchronized int onRssi(int rssi, long now, int openTh, int lockTh, long confirmMs, long graceMs, boolean snooze) {
         lastScanAt = now;

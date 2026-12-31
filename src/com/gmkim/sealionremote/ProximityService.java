@@ -126,6 +126,23 @@ public class ProximityService extends Service {
                 if (st == BluetoothAdapter.STATE_ON) {
                     bleScanning = false;
                     refreshBle();
+                    if (btCycling) {
+                        btCycling = false;
+                        // We switched it off ourselves a moment ago: still next to the car.
+                        if (bleScanning) logic.keepNearAfterRestart(SystemClock.elapsedRealtime());
+                        diag("bt reconnect: bluetooth back on, scanning=" + bleScanning);
+                        h.postDelayed(ProximityService.this::logBtProfiles, 15000L);
+                    }
+                } else if (btCycling && st == BluetoothAdapter.STATE_OFF) {
+                    stopBle();
+                    boolean ok = false;
+                    try {
+                        BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+                        ok = bm != null && bm.getAdapter() != null && bm.getAdapter().enable();
+                    } catch (Exception e) {
+                        diag("bt reconnect: enable failed " + e);
+                    }
+                    diag("bt reconnect: bluetooth off, enable=" + ok);
                 } else if (st == BluetoothAdapter.STATE_TURNING_OFF || st == BluetoothAdapter.STATE_OFF) {
                     // Bluetooth off is never a departure: stop and forget the near state.
                     stopBle();
@@ -359,6 +376,71 @@ public class ProximityService extends Service {
         // Draw once more after the half-way colour has run out.
         Handler h = s.netH;
         if (h != null) h.postDelayed(s::refreshStatusNotification, 13000L);
+    }
+
+    /** True while we switch Bluetooth off and on ourselves (BLE thread only). */
+    private boolean btCycling = false;
+
+    /**
+     * Experimental. A remote-started car does not connect phone calls/music by itself,
+     * and an app may not open that connection directly. Switching Bluetooth off and on
+     * makes the phone try its paired devices again.
+     */
+    private void cycleBluetoothForReconnect() {
+        if (btCycling) return;
+        try {
+            BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+            final BluetoothAdapter ad = bm == null ? null : bm.getAdapter();
+            if (ad == null || !ad.isEnabled()) return;
+            if (ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.HEADSET)
+                    == android.bluetooth.BluetoothProfile.STATE_CONNECTED
+                    || ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP)
+                    == android.bluetooth.BluetoothProfile.STATE_CONNECTED) {
+                diag("bt reconnect: skipped, phone audio already connected to something");
+                return;
+            }
+            btCycling = true;
+            boolean ok = ad.disable();
+            diag("bt reconnect: disable=" + ok);
+            Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 차 블루투스 다시 연결 시도 (껐다 켜기)");
+            if (!ok) {
+                btCycling = false;
+                return;
+            }
+            // Never leave Bluetooth off: make sure it is on again shortly.
+            bleH.postDelayed(() -> {
+                try {
+                    if (!ad.isEnabled()) {
+                        boolean on = ad.enable();
+                        diag("bt reconnect: safety enable=" + on);
+                        if (!on) notifyAlert("블루투스를 다시 켜 주세요",
+                                "차 블루투스 다시 연결 중 블루투스를 켜지 못했어요.", R.raw.snd_fail);
+                    }
+                } catch (Exception e) {
+                    diag("bt reconnect: safety enable failed " + e);
+                }
+                if (btCycling && ad.isEnabled() && !bleScanning) {
+                    btCycling = false;
+                    refreshBle();
+                }
+            }, 10000L);
+        } catch (Exception e) {
+            btCycling = false;
+            diag("bt reconnect: failed " + e);
+        }
+    }
+
+    private void logBtProfiles() {
+        try {
+            BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+            BluetoothAdapter ad = bm.getAdapter();
+            diag("bt reconnect: after 15s headset="
+                    + ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.HEADSET)
+                    + " a2dp=" + ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP)
+                    + " (2 = connected)");
+        } catch (Exception e) {
+            diag("bt reconnect: profile check failed " + e);
+        }
     }
 
     private void runButtonCommand(final String id) {
@@ -1066,6 +1148,15 @@ public class ProximityService extends Service {
                     }
                 }
                 Prefs.setLastUnlock(this, now);
+                if (Prefs.proxBtReconnect(this)) {
+                    // Only for a remote-started car (climate running); otherwise the car
+                    // connects by itself once the driver gets in.
+                    Map<String, Object> st = recentStatus();
+                    long air = st == null ? 0 : BydApi.lng(st.get("airRunState"));
+                    diag("bt reconnect: air=" + air);
+                    Handler bh = bleH;
+                    if (air == 1 && bh != null) bh.post(this::cycleBluetoothForReconnect);
+                }
                 netH.removeCallbacks(statusTick);
                 netH.postDelayed(statusTick, 4000L);
                 Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 해제 완료 (감지 후 "
