@@ -45,6 +45,13 @@ public class ProximityService extends Service {
     public static final String ACTION_WATCHDOG = "watchdog";
     /** Status notification button: turn proximity automation on or off. */
     public static final String ACTION_TOGGLE_PROX = "toggle_prox";
+    /** Run a widget / notification button command (EXTRA_RUN_ID) inside the service. */
+    public static final String ACTION_RUN = "run";
+    public static final String EXTRA_RUN_ID = "run_id";
+    private final AtomicInteger buttonRuns = new AtomicInteger();
+    /** An automatic lock the car did not confirm is sent again: an open car is the worse outcome. */
+    private static final int LOCK_FAIL_RETRIES = 2;
+    private static final long LOCK_FAIL_RETRY_DELAY_MS = 20000L;
     /** Set when the start comes from the visible app (not boot/update/alarm). */
     public static final String EXTRA_FROM_APP = "from_app";
     private static final long SILENT_SCAN_RESTART_MS = 30000L;
@@ -133,6 +140,9 @@ public class ProximityService extends Service {
         super.onCreate();
         instance = this;
         diag("onCreate");
+        logLastExit();
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        if (!(prev instanceof CrashLogger)) Thread.setDefaultUncaughtExceptionHandler(new CrashLogger(this, prev));
         Notifier.ensureChannels(this);
         bleThread = new HandlerThread("sealion-ble");
         bleThread.start();
@@ -188,6 +198,11 @@ public class ProximityService extends Service {
             return START_STICKY;
         }
         if (ACTION_TOGGLE_PROX.equals(action)) toggleProximity();
+        if (ACTION_RUN.equals(action)) {
+            String id = intent.getStringExtra(EXTRA_RUN_ID);
+            if (id != null) runButtonCommand(id);
+            if (running) return START_STICKY;
+        }
         boolean stopAction = ACTION_STOP.equals(action);
         boolean want = !stopAction
                 && Prefs.hasAccount(this)
@@ -197,6 +212,11 @@ public class ProximityService extends Service {
             actionGen.incrementAndGet();
             cancelPendingAction();
             stopBle();
+            if (buttonRuns.get() > 0 && !stopAction) {
+                // Only here to run a widget command: stay until it has finished.
+                Notifier.updateStatus(this, "명령 실행 중…");
+                return START_NOT_STICKY;
+            }
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
@@ -341,6 +361,46 @@ public class ProximityService extends Service {
         if (h != null) h.postDelayed(s::refreshStatusNotification, 13000L);
     }
 
+    private void runButtonCommand(final String id) {
+        buttonRuns.incrementAndGet();
+        holdAwake(WAKE_FOR_ACTION_MS);
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                ok = WidgetExecutor.run(app, id);
+            } catch (Throwable t) {
+                DiagLog.log(app, "btn", id + " crashed: " + t);
+            } finally {
+                // After a success keep the half-way colour until the car's new state is read.
+                if (ok && !"depart".equals(id)) Notifier.setPending(id, 12000L);
+                else Notifier.clearPending(id);
+                refreshNotification();
+                final int left = buttonRuns.decrementAndGet();
+                new Handler(android.os.Looper.getMainLooper()).post(() -> {
+                    if (left == 0 && !running) {
+                        stopForeground(true);
+                        stopSelf();
+                    }
+                });
+            }
+        }, "sealion-button").start();
+    }
+
+    /** Why the app last stopped (Android 11+): tells a crash from the system killing it. */
+    private void logLastExit() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return;
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            List<android.app.ApplicationExitInfo> l = am.getHistoricalProcessExitReasons(getPackageName(), 0, 2);
+            for (android.app.ApplicationExitInfo x : l) {
+                diag("last exit reason=" + x.getReason() + " importance=" + x.getImportance()
+                        + " at=" + timeStr(x.getTimestamp()) + " desc=" + x.getDescription());
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     /** Notification button: flip proximity automation, keeping the notification itself. */
     private void toggleProximity() {
         boolean on = !Prefs.proxEnabled(this);
@@ -362,6 +422,29 @@ public class ProximityService extends Service {
         lastAlertText = "최근 동작: 근접 자동화 " + (on ? "켬" : "끔") + " (" + t + ")";
         Prefs.appendAction(this, t + " 근접 자동화 " + (on ? "켬" : "끔") + " (알림 버튼)");
         Notifier.playSound(this, R.raw.snd_ok);
+    }
+
+    /** Writes an uncaught exception to the diagnostic log before the app goes down. */
+    private static final class CrashLogger implements Thread.UncaughtExceptionHandler {
+        private final Context app;
+        private final Thread.UncaughtExceptionHandler next;
+
+        CrashLogger(Context c, Thread.UncaughtExceptionHandler next) {
+            this.app = c.getApplicationContext();
+            this.next = next;
+        }
+
+        @Override
+        public void uncaughtException(Thread t, Throwable e) {
+            try {
+                StringBuilder sb = new StringBuilder(String.valueOf(e));
+                StackTraceElement[] st = e.getStackTrace();
+                for (int i = 0; i < st.length && i < 8; i++) sb.append(" | ").append(st[i]);
+                DiagLog.log(app, "crash", t.getName() + ": " + sb);
+            } catch (Throwable ignored) {
+            }
+            if (next != null) next.uncaughtException(t, e);
+        }
     }
 
     private void diag(String msg) {
@@ -962,6 +1045,7 @@ public class ProximityService extends Service {
         try {
             if (approaching) {
                 BydApi.CommandResult r = command("OPENDOOR", null);
+                diag("unlock result success=" + r.success + " unknown=" + r.unknown + " msg=" + r.message);
                 long now = System.currentTimeMillis();
                 if (r.unknown) {
                     Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 해제 결과 미확인");
@@ -992,6 +1076,19 @@ public class ProximityService extends Service {
                 }
             } else {
                 BydApi.CommandResult r = sendLock(gen, eventDry, eventAtMs, self);
+                diag("lock result success=" + r.success + " unknown=" + r.unknown + " msg=" + r.message);
+                for (int n = 0; n < LOCK_FAIL_RETRIES && !r.success && !r.unknown; n++) {
+                    // Not confirmed by the car (door still open, car busy): try again while
+                    // the phone is still away and nothing newer is waiting.
+                    holdAwake(WAKE_FOR_ACTION_MS);
+                    Thread.sleep(LOCK_FAIL_RETRY_DELAY_MS);
+                    if (!stillValid(gen, eventDry) || pendingProx != self
+                            || Prefs.proxSnoozeUntil(this) > System.currentTimeMillis()
+                            || logic.state() != ProximityLogic.STATE_FAR) break;
+                    Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접 자동 잠금 재시도 (차량 미확인)");
+                    r = sendLock(gen, eventDry, System.currentTimeMillis(), self);
+                    diag("lock retry result success=" + r.success + " unknown=" + r.unknown + " msg=" + r.message);
+                }
                 long now = System.currentTimeMillis();
                 if (r.unknown) {
                     Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 결과 미확인"

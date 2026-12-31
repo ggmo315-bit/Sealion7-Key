@@ -80,6 +80,19 @@ abstract class BaseActionWidgetProvider extends AppWidgetProvider {
                 return;
             }
         }
+        // A broadcast may only run for a few seconds: longer and Android kills the whole
+        // app, background service included. Let the foreground service do the work.
+        try {
+            Notifier.setPending(action, 90000L);
+            ProximityService.refreshNotification();
+            Intent run = new Intent(app, ProximityService.class);
+            run.setAction(ProximityService.ACTION_RUN);
+            run.putExtra(ProximityService.EXTRA_RUN_ID, action);
+            app.startForegroundService(run);
+            return;
+        } catch (Exception e) {
+            DiagLog.log(app, "btn", action + " service start failed: " + e);
+        }
         final PendingResult pending = goAsync();
         // Show at once that the tap was taken: half-way colour until the result is known.
         Notifier.setPending(action, 90000L);

@@ -39,6 +39,8 @@ final class ProximityLogic {
     private float smoothed = Float.NaN;
     private long farSince = 0;
     private long belowSince = 0;
+    /** While unknown: a strong signal was seen, so a later weak one really is "leaving". */
+    private boolean sawNear = false;
     private long lastScanAt = 0;
     private long lastUnlockAt = 0;
     private long lastLockAt = 0;
@@ -57,6 +59,7 @@ final class ProximityLogic {
         smoothed = Float.NaN;
         farSince = 0;
         belowSince = 0;
+        sawNear = false;
     }
 
     /** Called when a scan starts: unknown again, silence counts from now. */
@@ -89,6 +92,7 @@ final class ProximityLogic {
         if (smoothed >= openTh) {
             farSince = 0;
             belowSince = 0;
+            if (state == STATE_UNKNOWN) sawNear = true;
             if (state == STATE_FAR && (lastLockAt == 0 || now - lastLockAt >= UNLOCK_COOLDOWN_MS)) {
                 state = STATE_NEAR;
                 lastUnlockAt = now;
@@ -101,10 +105,12 @@ final class ProximityLogic {
             if (now - farSince < confirmMs) return ACTION_NONE;
             farSince = 0;
             if (state == STATE_UNKNOWN) {
-                // First departure after start: we never unlocked, but locking on
-                // leaving is always safe and keeps "leave → lock" working right away.
+                // First departure after a (re)start: lock only when the phone was seen
+                // next to the car since then. A start that only ever hears a weak
+                // signal (phone at home, car parked outside) must not lock a car the
+                // user may just have opened from the app.
                 state = STATE_FAR;
-                if (snooze) return ACTION_NONE;
+                if (snooze || !sawNear) return ACTION_NONE;
                 lastLockAt = now;
                 return ACTION_LOCK;
             }

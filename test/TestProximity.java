@@ -130,6 +130,15 @@ public class TestProximity {
         check(l6.onRssi(-85, t, OPEN, LOCK, CONFIRM, GRACE, false) == ProximityLogic.ACTION_NONE,
                 "weak signal after silence does not unlock");
 
+        // 11) restart far from the car (only weak signals): arms without sending a lock
+        ProximityLogic l9 = new ProximityLogic();
+        t = 60000;
+        l9.onScanStart(t);
+        r = ProximityLogic.ACTION_NONE;
+        for (int i = 0; i < 10; i++) r |= l9.onRssi(-98, t += 300, OPEN, LOCK, CONFIRM, GRACE, false);
+        check(r == ProximityLogic.ACTION_NONE && l9.state() == ProximityLogic.STATE_FAR,
+                "restart with only a weak signal: armed, no lock sent");
+
         // 10) after a restart inside radio range (never silent, never weak): a signal
         //     that stays below the open threshold arms it, a strong one does not
         ProximityLogic l7 = new ProximityLogic();
