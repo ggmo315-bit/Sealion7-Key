@@ -335,6 +335,7 @@ final class Prefs {
     }
 
     static void appendAction(Context c, String line) {
+        DiagLog.log(c, "act", line);
         String cur = actionLog(c);
         String[] parts = cur.isEmpty() ? new String[0] : cur.split("\n");
         StringBuilder sb = new StringBuilder();

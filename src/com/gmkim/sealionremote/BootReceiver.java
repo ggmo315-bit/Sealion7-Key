@@ -17,6 +17,7 @@ public class BootReceiver extends BroadcastReceiver {
         boolean boot = Intent.ACTION_BOOT_COMPLETED.equals(a);
         boolean replaced = Intent.ACTION_MY_PACKAGE_REPLACED.equals(a);
         if (!boot && !replaced) return;
+        DiagLog.log(context, "sys", "boot receiver: " + a);
         if (!Prefs.hasAccount(context)) return;
         if (!Prefs.proxEnabled(context) && !Prefs.notifBg(context)) return;
         try {

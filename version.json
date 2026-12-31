@@ -1,8 +1,8 @@
 {
-  "versionCode": 55,
-  "versionName": "0.9.37",
+  "versionCode": 56,
+  "versionName": "0.9.38",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "알림 버튼에 잠금·공조 상태를 색으로 표시",
-  "apkSha": "2f4bc5d9ba359d5e189957ac060d081f65fb867d"
+  "notes": "알림 버튼 눌림 표시(중간색), 진단 기록 저장·보내기 추가",
+  "apkSha": "536c48330e5cb4608a036cd47b97ea21f7bc0d59"
 }

@@ -1803,6 +1803,14 @@ public class MainActivity extends Activity {
             refreshLog();
         });
         pageAccount.addView(clearLogBtn);
+        pageAccount.addView(text("진단 기록: 근접 자동화·알림 버튼·상태 확인의 자세한 동작을 폰 안에 쌓아 둡니다(로그인·PIN·차대번호는 넣지 않음). 문제가 생기면 보내기로 파일을 공유하세요.", 12f, MUTED));
+        Button shareDiagBtn = smallButton("진단 기록 보내기", v -> shareDiagLog());
+        pageAccount.addView(shareDiagBtn);
+        Button clearDiagBtn = smallButton("진단 기록 지우기", v -> {
+            DiagLog.clear(this);
+            setResult("진단 기록을 지웠어요");
+        });
+        pageAccount.addView(clearDiagBtn);
 
         Button logoutBtn = button("로그아웃 (계정 정보 지우기)", v -> logout());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -1996,6 +2004,22 @@ public class MainActivity extends Activity {
             case 3: return "20분";
             case 4: return "25분";
             default: return "30분";
+        }
+    }
+
+    private void shareDiagLog() {
+        try {
+            DiagLog.logEnvironment(this);
+            android.net.Uri uri = android.net.Uri.parse(
+                    "content://" + getPackageName() + ".apkprovider" + ApkProvider.DIAG_PATH);
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("text/plain");
+            i.putExtra(Intent.EXTRA_STREAM, uri);
+            i.setClipData(android.content.ClipData.newRawUri("diag", uri));
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(i, "진단 기록 보내기"));
+        } catch (Exception e) {
+            setResult("진단 기록을 보낼 수 없어요: " + e.getMessage());
         }
     }
 
