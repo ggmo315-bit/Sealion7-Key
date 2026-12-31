@@ -11,6 +11,7 @@ public class RestartReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (context == null) return;
         try {
+            DiagLog.log(context, "sys", "restart alarm");
             if (!Prefs.hasAccount(context)) return;
             if (!Prefs.proxEnabled(context) && !Prefs.notifBg(context)) return;
             Intent i = new Intent(context, ProximityService.class);

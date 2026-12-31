@@ -74,16 +74,25 @@ abstract class BaseActionWidgetProvider extends AppWidgetProvider {
             // never open the car from the lock screen.
             KeyguardManager km = (KeyguardManager) app.getSystemService(Context.KEYGUARD_SERVICE);
             if (km != null && km.isKeyguardLocked()) {
+                DiagLog.log(app, "btn", action + " refused: phone locked");
                 ProximityService.announceCommand(app,
                         labelFor() + ": 폰 잠금을 풀고 눌러 주세요", R.raw.snd_fail);
                 return;
             }
         }
         final PendingResult pending = goAsync();
+        // Show at once that the tap was taken: half-way colour until the result is known.
+        Notifier.setPending(action, 90000L);
+        ProximityService.refreshNotification();
         new Thread(() -> {
+            boolean ok = false;
             try {
-                WidgetExecutor.run(app, action);
+                ok = WidgetExecutor.run(app, action);
             } finally {
+                // After a success keep the half-way colour until the car's new state is read.
+                if (ok && !"depart".equals(action)) Notifier.setPending(action, 12000L);
+                else Notifier.clearPending(action);
+                ProximityService.refreshNotification();
                 pending.finish();
             }
         }).start();

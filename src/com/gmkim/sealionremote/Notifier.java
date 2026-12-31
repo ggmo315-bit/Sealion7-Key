@@ -181,16 +181,37 @@ final class Notifier {
         java.util.Map<String, Object> rt = ProximityService.recentStatus();
         int lock = lockState(rt);
         long air = rt == null ? 0 : BydApi.lng(rt.get("airRunState"));
-        mark(v, R.id.nb_unlock, lock == 1);
-        mark(v, R.id.nb_lock, lock == 2);
-        mark(v, R.id.nb_air_on, air == 1);
-        mark(v, R.id.nb_air_off, air == 2);
+        mark(v, R.id.nb_depart, "depart", false);
+        mark(v, R.id.nb_unlock, "unlock", lock == 1);
+        mark(v, R.id.nb_lock, "lock", lock == 2);
+        mark(v, R.id.nb_air_on, "air_on", air == 1);
+        mark(v, R.id.nb_air_off, "air_off", air == 2);
         return v;
     }
 
-    private static void mark(RemoteViews v, int id, boolean active) {
-        v.setInt(id, "setBackgroundResource", active ? R.drawable.notif_btn_on : R.drawable.widget_bg);
-        v.setTextColor(id, active ? 0xFFFFFFFF : 0xFF9FB4C6);
+    /** Button whose command is being sent (shown in a half-way colour), and until when. */
+    private static volatile String pendingAction = "";
+    private static volatile long pendingUntilMs = 0;
+
+    static void setPending(String actionId, long forMs) {
+        pendingAction = actionId == null ? "" : actionId;
+        pendingUntilMs = System.currentTimeMillis() + forMs;
+    }
+
+    static void clearPending(String actionId) {
+        if (pendingAction.equals(actionId)) pendingAction = "";
+    }
+
+    private static boolean isPending(String actionId) {
+        return pendingAction.equals(actionId) && System.currentTimeMillis() < pendingUntilMs;
+    }
+
+    /** Full colour = the car is in that state, half-way = pressed and being sent, dark = off. */
+    private static void mark(RemoteViews v, int id, String actionId, boolean active) {
+        boolean pending = !active && isPending(actionId);
+        v.setInt(id, "setBackgroundResource", active ? R.drawable.notif_btn_on
+                : pending ? R.drawable.notif_btn_pending : R.drawable.widget_bg);
+        v.setTextColor(id, active || pending ? 0xFFFFFFFF : 0xFF9FB4C6);
     }
 
     /** 0 unknown, 1 any door unlocked, 2 all four doors locked. */

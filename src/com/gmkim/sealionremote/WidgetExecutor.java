@@ -18,7 +18,22 @@ final class WidgetExecutor {
     private WidgetExecutor() {
     }
 
-    static void run(Context ctx, String actionId) {
+    /** Runs the action; true when every step succeeded. */
+    static boolean run(Context ctx, String actionId) {
+        ok.set(false);
+        DiagLog.log(ctx, "btn", actionId + " start");
+        runInner(ctx, actionId);
+        return ok.get();
+    }
+
+    private static final ThreadLocal<Boolean> ok = new ThreadLocal<Boolean>() {
+        @Override
+        protected Boolean initialValue() {
+            return false;
+        }
+    };
+
+    private static void runInner(Context ctx, String actionId) {
         Context c = ctx.getApplicationContext();
         String label = labelFor(actionId);
         try {
@@ -284,16 +299,20 @@ final class WidgetExecutor {
     }
 
     private static void succeed(Context c, String text, int soundRes) {
+        ok.set(true);
+        DiagLog.log(c, "btn", "ok: " + text);
         ProximityService.announceCommand(c, text, soundRes);
         toast(c, text);
     }
 
     private static void failWithSound(Context c, String text, int soundRes) {
+        DiagLog.log(c, "btn", "unknown: " + text);
         ProximityService.announceCommand(c, text, soundRes);
         toast(c, text);
     }
 
     private static void fail(Context c, String text) {
+        DiagLog.log(c, "btn", "fail: " + text);
         ProximityService.announceCommand(c, text, R.raw.snd_fail);
         toast(c, text);
     }

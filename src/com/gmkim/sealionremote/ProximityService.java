@@ -110,6 +110,7 @@ public class ProximityService extends Service {
         public void onReceive(Context context, Intent intent) {
             if (intent == null || !BluetoothAdapter.ACTION_STATE_CHANGED.equals(intent.getAction())) return;
             final int st = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
+            diag("bluetooth state=" + st);
             Handler h = bleH;
             if (h == null) return;
             h.post(() -> {
@@ -129,6 +130,7 @@ public class ProximityService extends Service {
     public void onCreate() {
         super.onCreate();
         instance = this;
+        diag("onCreate");
         Notifier.ensureChannels(this);
         bleThread = new HandlerThread("sealion-ble");
         bleThread.start();
@@ -162,6 +164,10 @@ public class ProximityService extends Service {
         if (instance == null) instance = this;
         startForeground(Notifier.ID_STATUS, Notifier.buildStatus(this, statusLine, alertCount > 0));
         String action = intent == null ? null : intent.getAction();
+        if (!ACTION_WATCHDOG.equals(action) || !running) {
+            diag("onStart action=" + action + " fromApp="
+                    + (intent != null && intent.getBooleanExtra(EXTRA_FROM_APP, false)) + " running=" + running);
+        }
         if (ACTION_CLEAR_ALERTS.equals(action)) {
             alertCount = 0;
             lastAlertText = "";
@@ -172,6 +178,8 @@ public class ProximityService extends Service {
             // Handler timers stop in deep sleep, so the alarm runs the check instead.
             holdAwake(10000L);
             bleH.post(() -> {
+                diag("wake alarm: silent for "
+                        + (lastRssiAtMs == 0 ? -1 : (System.currentTimeMillis() - lastRssiAtMs) / 1000) + "s st=" + logic.state());
                 wakeAlarmAt = 0;
                 watchdogCheck();
             });
@@ -214,6 +222,7 @@ public class ProximityService extends Service {
 
     @Override
     public void onDestroy() {
+        diag("onDestroy");
         running = false;
         instance = null;
         proxState = "꺼짐";
@@ -317,6 +326,20 @@ public class ProximityService extends Service {
         } else {
             Notifier.alertWithSound(c, Notifier.ID_CMD, "씨라이언7 리모컨", text, soundRes);
         }
+    }
+
+    /** Redraw the status notification (button colours) from any thread. */
+    public static void refreshNotification() {
+        ProximityService s = instance;
+        if (s == null || !running) return;
+        s.refreshStatusNotification();
+        // Draw once more after the half-way colour has run out.
+        Handler h = s.netH;
+        if (h != null) h.postDelayed(s::refreshStatusNotification, 13000L);
+    }
+
+    private void diag(String msg) {
+        DiagLog.log(this, "svc", msg);
     }
 
     private String configSignature() {
@@ -439,12 +462,15 @@ public class ProximityService extends Service {
                 lastStatusAtMs = System.currentTimeMillis();
             }
             updateStatusLine("● 실행 중 · " + formatLine(rt));
+            diag("status ok lock=" + lockText(rt) + " air=" + BydApi.lng(rt.get("airRunState"))
+                    + " online=" + BydApi.lng(rt.get("onlineState")) + " ready=" + BydApi.isRealtimeReady(rt));
             if (Prefs.notifAlerts(this)) evaluateAlerts(rt);
         } catch (Exception e) {
             if (!Prefs.hasAccount(this)) {
                 stopSelf();
                 return;
             }
+            diag("status error attempt=" + attempt + " " + e.getClass().getSimpleName() + ": " + e.getMessage());
             if (attempt == 0) {
                 // The long-lived background session can go stale server-side even
                 // though local tokens still exist. Drop it and log in fresh once,
@@ -622,6 +648,7 @@ public class ProximityService extends Service {
                     bleScanning = false;
                     scanAddr = "";
                     proxState = "스캔 실패 (" + errorCode + ")";
+                    diag("scan failed code=" + errorCode);
                     logic.resetToUnknown();
                     updateStatusLine("● 실행 중 · BLE 스캔 실패 (" + errorCode + ") — 다시 시도할게요");
                     if (Prefs.proxEnabled(ProximityService.this)) h.postDelayed(ProximityService.this::retryScan, WATCHDOG_INTERVAL_MS);
@@ -655,6 +682,7 @@ public class ProximityService extends Service {
     }
 
     private boolean firstSignalLogged = false;
+    private long lastRssiLogAt = 0;
 
     private void retryScan() {
         if (bleH == null || !Prefs.proxEnabled(this)) return;
@@ -725,6 +753,7 @@ public class ProximityService extends Service {
         scanAddr = "";
         scanCallback = null;
         proxState = Prefs.proxEnabled(this) ? "스캔 중지" : "꺼짐";
+        diag("scan stopped");
         logic.onScanStopped();
     }
 
@@ -741,6 +770,10 @@ public class ProximityService extends Service {
         if (!firstSignalLogged) {
             firstSignalLogged = true;
             Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접: 첫 신호 " + rssi + " dBm");
+        }
+        if (nowMono - lastRssiLogAt >= 10000L) {
+            lastRssiLogAt = nowMono;
+            diag("rssi=" + rssi + " avg=" + logic.smoothedForLog() + " st=" + logic.state());
         }
         int action = logic.onRssi(rssi, nowMono,
                 Prefs.proxOpenRssi(this), Prefs.proxLockRssi(this),
@@ -805,6 +838,7 @@ public class ProximityService extends Service {
                 : st == ProximityLogic.STATE_FAR ? "떨어져 있음 (다가오면 열림)"
                 : heard ? "준비 중 (차에서 잠시 떨어지면 시작)" : "스캔 중 (차 신호 없음)";
         if (now.equals(proxState)) return;
+        diag("state: " + proxState + " -> " + now + " rssi=" + lastRssi + " avg=" + logic.smoothedForLog());
         proxState = now;
         refreshStatusNotification();
     }
@@ -867,8 +901,13 @@ public class ProximityService extends Service {
 
     private void doProximityAction(boolean approaching, int gen, boolean eventDry,
                                    long eventAtMs, boolean lostSignal, Runnable self) {
-        if (!stillValid(gen, eventDry)) return;
+        if (!stillValid(gen, eventDry)) {
+            diag("proximity " + (approaching ? "unlock" : "lock") + " dropped: settings changed");
+            return;
+        }
         long startedAt = System.currentTimeMillis();
+        diag("proximity " + (approaching ? "unlock" : "lock") + " begin waited="
+                + (startedAt - eventAtMs) + "ms lostSignal=" + lostSignal + " dry=" + eventDry);
         if (startedAt - eventAtMs > (approaching ? UNLOCK_MAX_AGE_MS : LOCK_MAX_AGE_MS)) {
             Prefs.appendAction(this, timeStr(startedAt) + " 근접 자동 " + (approaching ? "잠금 해제" : "잠금")
                     + " 미실행 (이전 요청 지연)");

@@ -43,6 +43,11 @@ final class ProximityLogic {
     private long lastUnlockAt = 0;
     private long lastLockAt = 0;
 
+    /** Current signal average for the diagnostic log ("-" when there is none). */
+    synchronized String smoothedForLog() {
+        return Float.isNaN(smoothed) ? "-" : String.valueOf(Math.round(smoothed * 10) / 10f);
+    }
+
     synchronized int state() {
         return state;
     }
