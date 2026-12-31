@@ -1,8 +1,8 @@
 {
-  "versionCode": 56,
-  "versionName": "0.9.38",
+  "versionCode": 57,
+  "versionName": "0.9.39",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "알림 버튼 눌림 표시(중간색), 진단 기록 저장·보내기 추가",
-  "apkSha": "536c48330e5cb4608a036cd47b97ea21f7bc0d59"
+  "notes": "알림 버튼: 공조 켜기/끄기 대신 근접 자동화 켜기/끄기",
+  "apkSha": "68d17ee1a898f5e6574fd37e51bd4d158fa115c4"
 }
