@@ -21,8 +21,7 @@
         <TextView android:id="@+id/nb_depart" style="@style/NotifButton" android:text="출차" />
         <TextView android:id="@+id/nb_unlock" style="@style/NotifButton" android:text="잠금\n해제" />
         <TextView android:id="@+id/nb_lock" style="@style/NotifButton" android:text="잠금" />
-        <TextView android:id="@+id/nb_air_on" style="@style/NotifButton" android:text="공조\n켜기" />
-        <TextView android:id="@+id/nb_air_off" style="@style/NotifButton" android:text="공조\n끄기"
+        <TextView android:id="@+id/nb_prox" style="@style/NotifButton" android:text="근접\n자동화"
             android:layout_marginEnd="0dp" />
     </LinearLayout>
 </LinearLayout>

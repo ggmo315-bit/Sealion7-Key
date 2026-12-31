@@ -175,17 +175,17 @@ final class Notifier {
         v.setOnClickPendingIntent(R.id.nb_depart, BaseActionWidgetProvider.notifClick(c, WidgetDepart.class));
         v.setOnClickPendingIntent(R.id.nb_unlock, BaseActionWidgetProvider.notifClick(c, WidgetUnlock.class));
         v.setOnClickPendingIntent(R.id.nb_lock, BaseActionWidgetProvider.notifClick(c, WidgetLock.class));
-        v.setOnClickPendingIntent(R.id.nb_air_on, BaseActionWidgetProvider.notifClick(c, WidgetAirOn.class));
-        v.setOnClickPendingIntent(R.id.nb_air_off, BaseActionWidgetProvider.notifClick(c, WidgetAirOff.class));
-        // Highlight the buttons that match the car's last known state (lock, climate).
+        Intent prox = new Intent(c, ProximityService.class);
+        prox.setAction(ProximityService.ACTION_TOGGLE_PROX);
+        v.setOnClickPendingIntent(R.id.nb_prox, PendingIntent.getForegroundService(c, 2, prox,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        // Highlight the buttons that match the last known state (door lock, automation on).
         java.util.Map<String, Object> rt = ProximityService.recentStatus();
         int lock = lockState(rt);
-        long air = rt == null ? 0 : BydApi.lng(rt.get("airRunState"));
         mark(v, R.id.nb_depart, "depart", false);
         mark(v, R.id.nb_unlock, "unlock", lock == 1);
         mark(v, R.id.nb_lock, "lock", lock == 2);
-        mark(v, R.id.nb_air_on, "air_on", air == 1);
-        mark(v, R.id.nb_air_off, "air_off", air == 2);
+        mark(v, R.id.nb_prox, "prox", Prefs.proxEnabled(c));
         return v;
     }
 
