@@ -92,7 +92,7 @@ public class RoboSmoke {
 
         // --- notification layout inflates and shows the three buttons
         View v = statusView();
-        assertEquals("출차", text(v, R.id.nb_depart));
+        assertEquals("출차\n준비하기", text(v, R.id.nb_depart));
         assertEquals("문 상태 모름\n눌러서 잠금", text(v, R.id.nb_door));
         assertEquals("근접 자동화\n꺼짐", text(v, R.id.nb_prox));
         System.out.println("ok  notification inflates with 3 buttons");
@@ -140,6 +140,24 @@ public class RoboSmoke {
         assertTrue(ProximityService.proxState.startsWith("차 옆"));
         System.out.println("ok  cooldown then unlock");
 
+        // --- signal survey: packets are recorded, nothing is sent, the state stays
+        String before = ProximityService.proxState;
+        int acts = Prefs.actionLog(c).split("이탈 감지").length;
+        ProximityService.measureMark(c, "3");
+        rssi(-99, 12, 400);
+        advance(20000);
+        Method wd0 = ProximityService.class.getDeclaredMethod("watchdogCheck");
+        wd0.setAccessible(true);
+        wd0.invoke(svc);
+        idle();
+        assertEquals(12, ProximityService.measureCount);
+        assertEquals(before, ProximityService.proxState);
+        assertEquals("no lock during a survey", acts, Prefs.actionLog(c).split("이탈 감지").length);
+        assertTrue(diag().contains("m 3 -99"));
+        ProximityService.measureStop(c);
+        rssi(-60, 2, 400);
+        System.out.println("ok  signal survey records without acting");
+
         // --- signal vanishes while near: watchdog locks
         advance(11000 + Prefs.proxLostSec(c) * 1000L);
         Shadows.shadowOf(BluetoothAdapter.getDefaultAdapter()).setEnabled(true);
@@ -169,6 +187,17 @@ public class RoboSmoke {
         assertEquals("문\n보내는 중…", text(statusView(), R.id.nb_door));
         Notifier.clearPending("lock");
         System.out.println("ok  door button pending text");
+
+        // --- the result of a command is the first line of the notification
+        ProximityService.showResult("출차 준비 완료");
+        ProximityService.refreshNotification();
+        assertTrue(text(statusView(), R.id.nb_depart), text(statusView(), R.id.nb_depart).startsWith("출차"));
+        Method nt = ProximityService.class.getDeclaredMethod("notificationText");
+        nt.setAccessible(true);
+        String shown = (String) nt.invoke(svc);
+        assertTrue(shown, shown.startsWith("▶ 출차 준비 완료"));
+        assertFalse("an empty answer never shows 0% / 0km", shown.contains("0km"));
+        System.out.println("ok  result line on top: " + shown.split("\n")[0]);
 
         // --- a button command handed to the service ends (no network here → reported as failed)
         sc.withIntent(new Intent(c, ProximityService.class).setAction(ProximityService.ACTION_RUN)

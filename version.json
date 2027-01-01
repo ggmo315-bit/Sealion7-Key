@@ -1,8 +1,8 @@
 {
-  "versionCode": 59,
-  "versionName": "0.9.41",
+  "versionCode": 61,
+  "versionName": "0.9.43",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "버튼 명령 뒤 앱이 종료되던 문제 수정, 자동 잠금 재시도, 시작 직후 불필요한 잠금 제거, 시험 기능: 접근 시 차 블루투스 다시 연결",
-  "apkSha": "c53bd457ab0fc3565ed4b87e09a167f8cf1270b0"
+  "notes": "알림에 동작 결과 표시, 출차 버튼 상태 표시, 자동 잠금 해제 재시도와 지연 수정, 신호 측정 기능",
+  "apkSha": "605b6404af8471bd00736fa13a38344bb081d402"
 }
