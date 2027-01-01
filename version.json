@@ -1,8 +1,8 @@
 {
-  "versionCode": 60,
-  "versionName": "0.9.42",
+  "versionCode": 61,
+  "versionName": "0.9.43",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "알림에 동작 결과 표시, 출차 버튼 상태 표시, 자동 잠금 해제 재시도와 지연 수정",
-  "apkSha": "45d5db82605220bd4be121b748567cf7bd034c49"
+  "notes": "알림에 동작 결과 표시, 출차 버튼 상태 표시, 자동 잠금 해제 재시도와 지연 수정, 신호 측정 기능",
+  "apkSha": "605b6404af8471bd00736fa13a38344bb081d402"
 }
