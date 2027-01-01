@@ -18,5 +18,5 @@
 ```
 javac -encoding UTF-8 -cp "build/classes:LIBS/*" -d rt test/robo/*.java
 java -Dfile.encoding=UTF-8 -Drobolectric.offline=true -Drobolectric.dependency.dir=LIBS \
-  -cp "rt:build/classes:LIBS/*" org.junit.runner.JUnitCore com.gmkim.sealionremote.RoboSmoke
+  -cp "rt:build/classes:LIBS/*" org.junit.runner.JUnitCore com.gmkim.sealionremote.RoboSmoke com.gmkim.sealionremote.RoboUi
 ```

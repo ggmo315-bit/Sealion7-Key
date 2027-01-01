@@ -140,6 +140,24 @@ public class RoboSmoke {
         assertTrue(ProximityService.proxState.startsWith("차 옆"));
         System.out.println("ok  cooldown then unlock");
 
+        // --- signal survey: packets are recorded, nothing is sent, the state stays
+        String before = ProximityService.proxState;
+        int acts = Prefs.actionLog(c).split("이탈 감지").length;
+        ProximityService.measureMark(c, "3");
+        rssi(-99, 12, 400);
+        advance(20000);
+        Method wd0 = ProximityService.class.getDeclaredMethod("watchdogCheck");
+        wd0.setAccessible(true);
+        wd0.invoke(svc);
+        idle();
+        assertEquals(12, ProximityService.measureCount);
+        assertEquals(before, ProximityService.proxState);
+        assertEquals("no lock during a survey", acts, Prefs.actionLog(c).split("이탈 감지").length);
+        assertTrue(diag().contains("m 3 -99"));
+        ProximityService.measureStop(c);
+        rssi(-60, 2, 400);
+        System.out.println("ok  signal survey records without acting");
+
         // --- signal vanishes while near: watchdog locks
         advance(11000 + Prefs.proxLostSec(c) * 1000L);
         Shadows.shadowOf(BluetoothAdapter.getDefaultAdapter()).setEnabled(true);

@@ -81,6 +81,11 @@ final class ProximityLogic {
     }
 
     /** The scan was restarted on purpose right after an unlock: still next to the car. */
+    /** A packet arrived that must not change anything (signal survey): only "still heard". */
+    synchronized void touch(long now) {
+        lastScanAt = now;
+    }
+
     synchronized void keepNearAfterRestart(long now) {
         state = STATE_NEAR;
         smoothed = Float.NaN;

@@ -80,6 +80,33 @@ public class ProximityService extends Service {
     /** Live instance, used only to invalidate an in-flight session on logout/demo. */
     private static volatile ProximityService instance;
 
+    // ---- signal survey: every packet is recorded with the place the user says they are at,
+    // and no door command is sent meanwhile.
+    private static volatile long measureUntilMs = 0;
+    private static volatile String measureLabel = "";
+    static volatile int measureCount = 0;
+    static volatile int measureLastRssi = 0;
+    static volatile long measureLastAtMs = 0;
+
+    static boolean measuring() {
+        return System.currentTimeMillis() < measureUntilMs;
+    }
+
+    static void measureMark(Context c, String label) {
+        if (!measuring()) {
+            measureCount = 0;
+            DiagLog.logEnvironment(c);
+        }
+        measureUntilMs = System.currentTimeMillis() + 15L * 60L * 1000L;
+        measureLabel = label;
+        DiagLog.log(c, "m", "MARK " + label + " packets=" + measureCount);
+    }
+
+    static void measureStop(Context c) {
+        if (measuring()) DiagLog.log(c, "m", "END packets=" + measureCount);
+        measureUntilMs = 0;
+    }
+
     /** A failed automatic unlock (car asleep / not confirmed) is tried again this often. */
     private static final int UNLOCK_FAIL_RETRIES = 2;
     private static final long UNLOCK_FAIL_RETRY_DELAY_MS = 4000L;
@@ -985,6 +1012,14 @@ public class ProximityService extends Service {
         int rssi = result.getRssi();
         lastRssi = rssi;
         lastRssiAtMs = System.currentTimeMillis();
+        if (measuring()) {
+            measureCount++;
+            measureLastRssi = rssi;
+            measureLastAtMs = lastRssiAtMs;
+            DiagLog.log(this, "m", measureLabel + " " + rssi);
+            logic.touch(nowMono);
+            return;
+        }
         if (!firstSignalLogged) {
             firstSignalLogged = true;
             Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접: 첫 신호 " + rssi + " dBm");
@@ -1022,6 +1057,7 @@ public class ProximityService extends Service {
     /** Signal-loss check (BLE thread): run by the 5 s timer and by the wake alarm. */
     private void watchdogCheck() {
         try {
+            if (measuring()) return;
             if (bleScanning && Prefs.proxEnabled(ProximityService.this)) {
                 BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
                 BluetoothAdapter ad = bm == null ? null : bm.getAdapter();

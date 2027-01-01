@@ -1773,6 +1773,7 @@ public class MainActivity extends Activity {
                     : "차 블루투스 다시 연결을 껐어요");
         });
         addToPage(pageProx, "접근 시 차 블루투스 다시 연결 (시험)", btReconnectBtn);
+        addToPage(pageProx, "신호 측정 (문제 진단용)", smallButton("시작", v -> openMeasureDialog()));
 
         airOffBtn = smallButton("", v -> {
             Prefs.setProxAutoAirOff(this, !Prefs.proxAutoAirOff(this));
@@ -3213,6 +3214,65 @@ public class MainActivity extends Activity {
                     setResult(mins[w] == 0 ? "자동 잠금 쉬기 해제" : ("자동 잠금을 " + opts[w] + " 동안 쉬어요"));
                 })
                 .show();
+    }
+
+    /** Signal survey: the user says where they are, every packet is recorded, no door command. */
+    private void openMeasureDialog() {
+        if (!alive()) return;
+        if (demo || !Prefs.proxEnabled(this) || !ProximityService.running) {
+            setResult("신호 측정은 근접 자동화를 켠 상태에서 할 수 있어요");
+            return;
+        }
+        final String[] steps = {
+                "1 운전석에 앉음",
+                "2 운전석 문 앞에 섬 (밖)",
+                "3 지금부터 걸어 나감",
+                "4 멀리 도착",
+                "5 지금부터 차로 돌아감",
+                "6 차 문 앞 도착"};
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), dp(8));
+        final TextView info = new TextView(this);
+        info.setTextSize(15f);
+        info.setPadding(0, dp(4), 0, dp(10));
+        box.addView(info);
+        final String[] current = {"(아직 시작 안 함)"};
+        for (final String s : steps) {
+            Button b = new Button(this);
+            b.setText(s);
+            b.setAllCaps(false);
+            b.setOnClickListener(v -> {
+                ProximityService.measureMark(this, s.substring(0, 1));
+                current[0] = s;
+            });
+            box.addView(b);
+        }
+        final Handler mh = new Handler(Looper.getMainLooper());
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            boolean on = ProximityService.measuring();
+            long age = System.currentTimeMillis() - ProximityService.measureLastAtMs;
+            info.setText("지금 위치: " + current[0] + "\n"
+                    + (on ? "신호 " + (age < 5000 ? ProximityService.measureLastRssi + " dBm" : "없음")
+                    + " · 받은 수 " + ProximityService.measureCount
+                    : "위치 버튼을 누르면 측정을 시작해요")
+                    + "\n측정 중에는 문을 자동으로 열거나 잠그지 않아요.");
+            mh.postDelayed(tick[0], 500);
+        };
+        AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle("신호 측정")
+                .setView(box)
+                .setCancelable(false)
+                .setPositiveButton("끝내고 기록 보내기", (x, w) -> {
+                    ProximityService.measureStop(this);
+                    shareDiagLog();
+                })
+                .setNegativeButton("취소", (x, w) -> ProximityService.measureStop(this))
+                .create();
+        d.setOnDismissListener(x -> mh.removeCallbacks(tick[0]));
+        d.show();
+        tick[0].run();
     }
 
     private void stopAllAutomation() {
