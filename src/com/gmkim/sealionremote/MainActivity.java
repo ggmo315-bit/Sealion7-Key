@@ -3180,7 +3180,7 @@ public class MainActivity extends Activity {
     }
 
     private static int nextOpenRssi(int cur, int lockTh) {
-        int[] vals = {-85, -82, -80, -78, -75, -73, -70};
+        int[] vals = {-70, -68, -65, -62, -60, -58, -55};
         int idx = 0;
         for (int i = 0; i < vals.length; i++) if (vals[i] == cur) { idx = i; break; }
         for (int k = 1; k <= vals.length; k++) {
@@ -3191,7 +3191,7 @@ public class MainActivity extends Activity {
     }
 
     private static int nextLockRssi(int cur, int openTh) {
-        int[] vals = {-95, -92, -90, -88, -85, -82};
+        int[] vals = {-82, -80, -78, -76, -75, -74, -72};
         int idx = 0;
         for (int i = 0; i < vals.length; i++) if (vals[i] == cur) { idx = i; break; }
         for (int k = 1; k <= vals.length; k++) {

@@ -113,13 +113,13 @@ public class RoboSmoke {
         System.out.println("ok  service starts, state=" + ProximityService.proxState);
 
         // --- restart far from the car: weak packets arm it without any lock
-        rssi(-96, 8, 400);
+        rssi(-96, 30, 500);
         assertFalse("no lock when only a weak signal was heard", Prefs.actionLog(c).contains("이탈 감지"));
         assertTrue(ProximityService.proxState, ProximityService.proxState.startsWith("떨어져 있음"));
         System.out.println("ok  weak-only start arms without locking");
 
         // --- approach: unlock event (test-only → logged, nothing sent)
-        rssi(-62, 6, 400);
+        rssi(-55, 6, 400);
         assertTrue(Prefs.actionLog(c), Prefs.actionLog(c).contains("접근 감지"));
         assertTrue(ProximityService.proxState, ProximityService.proxState.startsWith("차 옆"));
         assertTrue(diag(), diag().contains("proximity unlock begin"));
@@ -127,7 +127,7 @@ public class RoboSmoke {
 
         // --- leave after the grace time: lock event
         advance(11000);
-        rssi(-95, 10, 400);
+        rssi(-95, 30, 500);
         assertTrue(Prefs.actionLog(c), Prefs.actionLog(c).contains("이탈 감지"));
         assertTrue(ProximityService.proxState.startsWith("떨어져 있음"));
         System.out.println("ok  leaving detected -> " + ProximityService.proxState);
