@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gmkim.sealionremote"
-    android:versionCode="62"
-    android:versionName="0.9.44">
+    android:versionCode="63"
+    android:versionName="0.9.45">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
 
@@ -105,6 +105,9 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info" />
         </receiver>
+        <receiver
+            android:name=".WidgetDepartCancel"
+            android:exported="false" />
         <receiver
             android:name=".WidgetAirOff"
             android:label="@string/widget_air_off"

@@ -1,8 +1,8 @@
 {
-  "versionCode": 62,
-  "versionName": "0.9.44",
+  "versionCode": 63,
+  "versionName": "0.9.45",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "근접 자동화 판정을 실제 측정 데이터에 맞게 변경 (열림 -62, 잠김 -75)",
-  "apkSha": "ea2130ef03d779ccb129f66060e721db3b8e8262"
+  "notes": "문 잠금·열림 소리 교체, 알림의 출차 버튼을 다시 누르면 취소(공조 끄기 + 잠금)",
+  "apkSha": "8e112d3a5d6e9d1d6e6b633dd1bf9cffe76e0c9d"
 }
