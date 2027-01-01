@@ -28,8 +28,8 @@ final class Prefs {
     private static final String KEY_PROX_ENABLED = "prox_enabled";
     private static final String KEY_PROX_NAME = "prox_name";
     private static final String KEY_PROX_ADDR = "prox_addr";
-    private static final String KEY_PROX_OPEN_RSSI = "prox_open_rssi";
-    private static final String KEY_PROX_LOCK_RSSI = "prox_lock_rssi";
+    private static final String KEY_PROX_OPEN_RSSI = "prox_open_rssi_v2";
+    private static final String KEY_PROX_LOCK_RSSI = "prox_lock_rssi_v2";
     private static final String KEY_PROX_GRACE_SEC = "prox_grace_sec";
     private static final String KEY_PROX_CONFIRM_MS = "prox_confirm_ms";
     private static final String KEY_PROX_SNOOZE_UNTIL = "prox_snooze_until";
@@ -399,7 +399,7 @@ final class Prefs {
         sp(c).edit().putString(KEY_PROX_NAME, name).putString(KEY_PROX_ADDR, addr).apply();
     }
 
-    static int proxOpenRssi(Context c) { return sp(c).getInt(KEY_PROX_OPEN_RSSI, -75); }
+    static int proxOpenRssi(Context c) { return sp(c).getInt(KEY_PROX_OPEN_RSSI, -62); }
 
     /** Minimum gap between approach (unlock) and departure (lock) thresholds. */
     static final int RSSI_MIN_GAP = 6;
@@ -414,7 +414,7 @@ final class Prefs {
         return true;
     }
 
-    static int proxLockRssi(Context c) { return sp(c).getInt(KEY_PROX_LOCK_RSSI, -88); }
+    static int proxLockRssi(Context c) { return sp(c).getInt(KEY_PROX_LOCK_RSSI, -75); }
 
     static boolean setProxLockRssi(Context c, int v) {
         if (proxOpenRssi(c) - v < RSSI_MIN_GAP) return false;

@@ -30,7 +30,7 @@ public class TestProximity {
                 "still unknown until car confirmed far");
         // walking away after restart still locks (safe), but never unlocks first
         int r = ProximityLogic.ACTION_NONE;
-        for (int i = 0; i < 10; i++) r |= l.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
+        for (int i = 0; i < 60; i++) r |= l.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
         check(r == ProximityLogic.ACTION_LOCK, "unknown -> leaving locks after confirm");
         check(l.state() == ProximityLogic.STATE_FAR, "state far after weak signals");
         // cooldown after the lock, then coming back unlocks
@@ -43,7 +43,7 @@ public class TestProximity {
         // 2) leaving while near locks after confirm + grace
         t += GRACE + 1;
         r = ProximityLogic.ACTION_NONE;
-        for (int i = 0; i < 10; i++) r |= l.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
+        for (int i = 0; i < 60; i++) r |= l.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
         check(r == ProximityLogic.ACTION_LOCK, "leaving locks after confirm");
 
         // 3) no flapping: strong signal right after lock does not unlock again
@@ -51,6 +51,7 @@ public class TestProximity {
         for (int i = 0; i < 5; i++) r |= l.onRssi(-60, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
         check(r == ProximityLogic.ACTION_NONE, "unlock cooldown blocks immediate re-unlock");
         t += ProximityLogic.UNLOCK_COOLDOWN_MS;
+        l.onRssi(-60, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
         check(l.onRssi(-60, t += 200, OPEN, LOCK, CONFIRM, GRACE, false) == ProximityLogic.ACTION_UNLOCK,
                 "unlock allowed after cooldown");
 
@@ -58,7 +59,7 @@ public class TestProximity {
         ProximityLogic l2 = new ProximityLogic();
         t = 1000;
         l2.onScanStart(t);
-        for (int i = 0; i < 10; i++) l2.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
+        for (int i = 0; i < 60; i++) l2.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
         check(l2.state() == ProximityLogic.STATE_FAR, "setup far");
         t += ProximityLogic.UNLOCK_COOLDOWN_MS;
         tt[0] = t;
@@ -82,26 +83,26 @@ public class TestProximity {
         ProximityLogic l4 = new ProximityLogic();
         t = 10000;
         l4.onScanStart(t);
-        for (int i = 0; i < 10; i++) l4.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
+        for (int i = 0; i < 60; i++) l4.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
         t += ProximityLogic.UNLOCK_COOLDOWN_MS;
         tt[0] = t;
         check(strong(l4, tt, OPEN, LOCK, CONFIRM, GRACE, false) == ProximityLogic.ACTION_UNLOCK, "unlock");
         t = tt[0];
         r = ProximityLogic.ACTION_NONE;
-        for (int i = 0; i < 10; i++) r |= l4.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
+        for (int i = 0; i < 40; i++) r |= l4.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
         check(r == ProximityLogic.ACTION_NONE, "grace suppresses lock right after unlock");
         t += GRACE;
         r = ProximityLogic.ACTION_NONE;
-        for (int i = 0; i < 10; i++) r |= l4.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, true);
+        for (int i = 0; i < 60; i++) r |= l4.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, true);
         check(r == ProximityLogic.ACTION_NONE, "snooze suppresses lock");
-        for (int i = 0; i < 10; i++) r |= l4.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
+        for (int i = 0; i < 60; i++) r |= l4.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
         check(r == ProximityLogic.ACTION_LOCK, "locks once snooze is over");
 
         // 7) reset (bluetooth off / scan failure) forgets near without locking
         ProximityLogic l5 = new ProximityLogic();
         t = 20000;
         l5.onScanStart(t);
-        for (int i = 0; i < 10; i++) l5.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
+        for (int i = 0; i < 60; i++) l5.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
         t += ProximityLogic.UNLOCK_COOLDOWN_MS;
         tt[0] = t;
         strong(l5, tt, OPEN, LOCK, CONFIRM, GRACE, false);
@@ -120,7 +121,7 @@ public class TestProximity {
         ProximityLogic l6 = new ProximityLogic();
         t = 30000;
         l6.onScanStart(t);
-        for (int i = 0; i < 10; i++) l6.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
+        for (int i = 0; i < 60; i++) l6.onRssi(-95, t += 200, OPEN, LOCK, CONFIRM, GRACE, false);
         t += ProximityLogic.UNLOCK_COOLDOWN_MS;
         tt[0] = t;
         check(strong(l6, tt, OPEN, LOCK, CONFIRM, GRACE, false) == ProximityLogic.ACTION_UNLOCK, "setup near again");
@@ -135,7 +136,7 @@ public class TestProximity {
         t = 60000;
         l9.onScanStart(t);
         r = ProximityLogic.ACTION_NONE;
-        for (int i = 0; i < 10; i++) r |= l9.onRssi(-98, t += 300, OPEN, LOCK, CONFIRM, GRACE, false);
+        for (int i = 0; i < 60; i++) r |= l9.onRssi(-98, t += 300, OPEN, LOCK, CONFIRM, GRACE, false);
         check(r == ProximityLogic.ACTION_NONE && l9.state() == ProximityLogic.STATE_FAR,
                 "restart with only a weak signal: armed, no lock sent");
 

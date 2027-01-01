@@ -31,9 +31,52 @@ final class ProximityLogic {
      * radio range after a restart would never unlock).
      */
     static final long UNKNOWN_ARM_MS = 20000L;
-    private static final float ALPHA = 0.35f;
-    /** A rising signal is followed faster, so approaching unlocks after fewer packets. */
-    private static final float ALPHA_RISING = 0.5f;
+    /**
+     * Leaving is judged on the median of this many seconds of packets. Measured in the
+     * car (2027-01-01): single packets swing by 30 dB even when the phone does not move,
+     * while the 10 s median sits near -68 on the driver's seat and -77 some 25 s walk away.
+     */
+    static final long WINDOW_MS = 10000L;
+    private static final int LEAVE_MIN_PACKETS = 5;
+    private static final long LEAVE_MIN_SPAN_MS = 6000L;
+    /** Approaching is judged on the median of the last few packets, so it reacts in 2-3 s. */
+    private static final int APPROACH_PACKETS = 3;
+    private static final long APPROACH_MAX_AGE_MS = 5000L;
+
+    private final long[] bufT = new long[256];
+    private final int[] bufR = new int[256];
+    private int bufN = 0;
+
+    private void clearBuf() {
+        bufN = 0;
+        smoothed = Float.NaN;
+    }
+
+    private void push(int rssi, long now) {
+        int keep = 0;
+        for (int i = 0; i < bufN; i++) {
+            if (now - bufT[i] <= WINDOW_MS) {
+                bufT[keep] = bufT[i];
+                bufR[keep++] = bufR[i];
+            }
+        }
+        if (keep == bufT.length) {
+            System.arraycopy(bufT, 1, bufT, 0, keep - 1);
+            System.arraycopy(bufR, 1, bufR, 0, keep - 1);
+            keep--;
+        }
+        bufT[keep] = now;
+        bufR[keep++] = rssi;
+        bufN = keep;
+    }
+
+    private float median(int from) {
+        int n = bufN - from;
+        int[] a = new int[n];
+        System.arraycopy(bufR, from, a, 0, n);
+        java.util.Arrays.sort(a);
+        return n % 2 == 1 ? a[n / 2] : (a[n / 2 - 1] + a[n / 2]) / 2f;
+    }
 
     private int state = STATE_UNKNOWN;
     private float smoothed = Float.NaN;
@@ -56,7 +99,7 @@ final class ProximityLogic {
 
     synchronized void resetToUnknown() {
         state = STATE_UNKNOWN;
-        smoothed = Float.NaN;
+        clearBuf();
         farSince = 0;
         belowSince = 0;
         sawNear = false;
@@ -76,7 +119,7 @@ final class ProximityLogic {
     /** A silent scan was restarted while already armed: stay armed, forget the average. */
     synchronized void keepFarAfterRestart() {
         state = STATE_FAR;
-        smoothed = Float.NaN;
+        clearBuf();
         farSince = 0;
     }
 
@@ -88,7 +131,7 @@ final class ProximityLogic {
 
     synchronized void keepNearAfterRestart(long now) {
         state = STATE_NEAR;
-        smoothed = Float.NaN;
+        clearBuf();
         farSince = 0;
         lastUnlockAt = now;
         lastScanAt = now;
@@ -97,13 +140,16 @@ final class ProximityLogic {
     /** Feed one BLE advertisement RSSI. Returns ACTION_*. */
     synchronized int onRssi(int rssi, long now, int openTh, int lockTh, long confirmMs, long graceMs, boolean snooze) {
         lastScanAt = now;
-        if (Float.isNaN(smoothed)) {
-            smoothed = rssi;
-        } else {
-            float a = rssi > smoothed ? ALPHA_RISING : ALPHA;
-            smoothed = a * rssi + (1 - a) * smoothed;
-        }
-        if (smoothed >= openTh) {
+        push(rssi, now);
+        smoothed = median(0);
+        // Approach: the last few packets. One strong packet alone never opens.
+        int from = Math.max(0, bufN - APPROACH_PACKETS);
+        while (from < bufN - 1 && now - bufT[from] > APPROACH_MAX_AGE_MS) from++;
+        boolean nearNow = bufN - from >= 2 && median(from) >= openTh;
+        // Leaving: the whole window, and only once it holds enough packets.
+        boolean farNow = !nearNow && bufN >= LEAVE_MIN_PACKETS
+                && now - bufT[0] >= LEAVE_MIN_SPAN_MS && smoothed <= lockTh;
+        if (nearNow) {
             farSince = 0;
             belowSince = 0;
             if (state == STATE_UNKNOWN) sawNear = true;
@@ -114,7 +160,7 @@ final class ProximityLogic {
             }
             return ACTION_NONE;
         }
-        if (smoothed <= lockTh) {
+        if (farNow) {
             if (farSince == 0) farSince = now;
             if (now - farSince < confirmMs) return ACTION_NONE;
             farSince = 0;
@@ -154,7 +200,7 @@ final class ProximityLogic {
         if (now - lastScanAt < lostMs) return ACTION_NONE;
         // Forget the old average: otherwise the first weak packet after a long silence
         // is blended with the strong pre-silence value and could unlock from afar.
-        smoothed = Float.NaN;
+        clearBuf();
         if (state == STATE_UNKNOWN) {
             state = STATE_FAR;
             farSince = 0;
