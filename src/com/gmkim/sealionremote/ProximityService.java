@@ -80,6 +80,10 @@ public class ProximityService extends Service {
     /** Live instance, used only to invalidate an in-flight session on logout/demo. */
     private static volatile ProximityService instance;
 
+    /** A failed automatic unlock (car asleep / not confirmed) is tried again this often. */
+    private static final int UNLOCK_FAIL_RETRIES = 2;
+    private static final long UNLOCK_FAIL_RETRY_DELAY_MS = 4000L;
+
     /** A queued unlock older than this is never sent. */
     private static final long UNLOCK_MAX_AGE_MS = 15000L;
     /** Locks may wait longer behind a slow request: dropping one leaves the car open. */
@@ -307,6 +311,18 @@ public class ProximityService extends Service {
 
     // ------------------------------------------------------------ helpers
 
+    /** Last status line built from a complete answer; it ends with its own time. */
+    private volatile String lastGoodLine = "";
+
+    /** Result of the last button command, shown in the notification for a while. */
+    private static volatile String lastResultText = "";
+    private static volatile long lastResultAtMs = 0;
+
+    static void showResult(String text) {
+        lastResultText = text == null ? "" : text;
+        lastResultAtMs = System.currentTimeMillis();
+    }
+
     private void updateStatusLine(String line) {
         statusLine = line.startsWith("●") ? line : "● 실행 중 · " + line;
         refreshStatusNotification();
@@ -314,6 +330,9 @@ public class ProximityService extends Service {
 
     private String notificationText() {
         String base = statusLine;
+        if (!lastResultText.isEmpty() && System.currentTimeMillis() - lastResultAtMs < 180000L) {
+            base = "▶ " + lastResultText + " (" + timeStr(lastResultAtMs) + ")\n" + base;
+        }
         if (Prefs.proxEnabled(this)) {
             // Show what the automation really sees, so a problem is visible at a glance.
             base += "\n" + (Prefs.proxDryRun(this) ? "근접 시험(알림만): " : "근접 자동화: ") + proxState;
@@ -455,7 +474,7 @@ public class ProximityService extends Service {
                 DiagLog.log(app, "btn", id + " crashed: " + t);
             } finally {
                 // After a success keep the half-way colour until the car's new state is read.
-                if (ok && !"depart".equals(id)) Notifier.setPending(id, 12000L);
+                if (ok) Notifier.setPending(id, 12000L);
                 else Notifier.clearPending(id);
                 refreshNotification();
                 final int left = buttonRuns.decrementAndGet();
@@ -647,12 +666,20 @@ public class ProximityService extends Service {
         }
         try {
             ensureSession();
+            api.skipPoll = false;
             Map<String, Object> rt = api.realtime(vin, energyType);
             if (BydApi.isRealtimeReady(rt)) {
                 lastStatus = rt;
                 lastStatusAtMs = System.currentTimeMillis();
+                lastGoodLine = formatLine(rt);
+                updateStatusLine("● 실행 중 · " + lastGoodLine);
+            } else if (!lastGoodLine.isEmpty()) {
+                // The car did not answer in time (asleep or busy): an empty answer
+                // must not replace what is known with "offline · 0% · 0km".
+                updateStatusLine("● 실행 중 · " + lastGoodLine + " 기준 (차 응답 대기)");
+            } else {
+                updateStatusLine("● 실행 중 · 차 응답 대기 중");
             }
-            updateStatusLine("● 실행 중 · " + formatLine(rt));
             diag("status ok lock=" + lockText(rt) + " air=" + BydApi.lng(rt.get("airRunState"))
                     + " online=" + BydApi.lng(rt.get("onlineState")) + " ready=" + BydApi.isRealtimeReady(rt));
             if (Prefs.notifAlerts(this)) evaluateAlerts(rt);
@@ -1058,6 +1085,9 @@ public class ProximityService extends Service {
             }
         };
         pendingProx = self[0];
+        // A status poll that is running must not hold the door command back.
+        BydApi busy = api;
+        if (busy != null) busy.skipPoll = true;
         h.post(self[0]);
     }
 
@@ -1126,8 +1156,33 @@ public class ProximityService extends Service {
         }
         try {
             if (approaching) {
-                BydApi.CommandResult r = command("OPENDOOR", null);
-                diag("unlock result success=" + r.success + " unknown=" + r.unknown + " msg=" + r.message);
+                BydApi.CommandResult r = null;
+                for (int n = 0; ; n++) {
+                    BydApi.ApiException asleep = null;
+                    try {
+                        r = command("OPENDOOR", null);
+                        diag("unlock result success=" + r.success + " unknown=" + r.unknown + " msg=" + r.message);
+                        if (r.success || r.unknown) break;
+                    } catch (BydApi.ApiException e) {
+                        // 6002: the car did not wake up, so nothing was done. Worth another try.
+                        diag("unlock error code=" + e.code + " try=" + n);
+                        if (!"6002".equals(e.code)) throw e;
+                        asleep = e;
+                    }
+                    // Not done: try again while the phone is still at the car.
+                    boolean again = n < UNLOCK_FAIL_RETRIES;
+                    if (again) {
+                        holdAwake(WAKE_FOR_ACTION_MS);
+                        Thread.sleep(UNLOCK_FAIL_RETRY_DELAY_MS);
+                        again = stillValid(gen, eventDry) && pendingProx == self
+                                && logic.state() == ProximityLogic.STATE_NEAR;
+                    }
+                    if (!again) {
+                        if (asleep != null) throw asleep;
+                        break;
+                    }
+                    Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접 자동 잠금 해제 재시도");
+                }
                 long now = System.currentTimeMillis();
                 if (r.unknown) {
                     Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 해제 결과 미확인");
@@ -1162,6 +1217,7 @@ public class ProximityService extends Service {
                 Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 해제 완료 (감지 후 "
                         + Math.max(0, (now - eventAtMs) / 1000) + "초, 전송 대기 "
                         + Math.max(0, (startedAt - eventAtMs) / 1000) + "초)");
+                showResult("근접 자동: 문 열림");
                 if (Prefs.notifCmd(this)) {
                     notifyAlert("근접 자동", "문 잠금 해제 (" + timeStr(now) + ")", R.raw.snd_unlock);
                 }
@@ -1207,6 +1263,7 @@ public class ProximityService extends Service {
                 netH.removeCallbacks(statusTick);
                 netH.postDelayed(statusTick, 4000L);
                 Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 완료" + (lostSignal ? " (신호 소실)" : ""));
+                showResult("근접 자동: 문 잠김");
                 if (lostSignal) {
                     // Signal vanished: the lock was sent, but ask the user to confirm.
                     notifyAlert("근접 자동 잠금",
@@ -1217,6 +1274,7 @@ public class ProximityService extends Service {
             }
         } catch (BydApi.ApiException e) {
             Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접 자동화 오류: " + e.code);
+            showResult(approaching ? "근접 자동: 문 열기 실패" : "근접 자동: 잠금 실패");
             notifyAlert(approaching ? "근접 자동 잠금 해제 오류" : "근접 자동 잠금을 보내지 못했어요",
                     BydApi.describeError(e) + (approaching ? "" : " — 차 문 잠금을 확인해 주세요."), R.raw.snd_fail);
         } catch (Exception e) {

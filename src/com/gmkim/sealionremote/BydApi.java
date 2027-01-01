@@ -589,6 +589,9 @@ public class BydApi {
         return v.equals("true") || v.equals("1");
     }
 
+    /** Set to make a running status poll give up early, so a waiting command can go out. */
+    public volatile boolean skipPoll = false;
+
     /** Trigger + poll realtime data. Returns the raw vehicleInfo map. */
     public Map<String, Object> realtime(String vin, String energyType) throws Exception {
         long now = nowMs();
@@ -601,7 +604,9 @@ public class BydApi {
         String serial = s(latest.get("requestSerial"));
         if (serial.isEmpty()) return latest;
         for (int i = 0; i < 6; i++) {
+            if (skipPoll) return latest;
             Thread.sleep(1200);
+            if (skipPoll) return latest;
             Map<String, Object> pollInner = innerBase(nowMs(), vin, serial);
             pollInner.put("energyType", normalizeEnergy(energyType));
             pollInner.put("tboxVersion", tboxVersion);

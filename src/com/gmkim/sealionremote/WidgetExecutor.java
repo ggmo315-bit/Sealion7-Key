@@ -301,18 +301,21 @@ final class WidgetExecutor {
     private static void succeed(Context c, String text, int soundRes) {
         ok.set(true);
         DiagLog.log(c, "btn", "ok: " + text);
+        ProximityService.showResult(text);
         ProximityService.announceCommand(c, text, soundRes);
         toast(c, text);
     }
 
     private static void failWithSound(Context c, String text, int soundRes) {
         DiagLog.log(c, "btn", "unknown: " + text);
+        ProximityService.showResult(text);
         ProximityService.announceCommand(c, text, soundRes);
         toast(c, text);
     }
 
     private static void fail(Context c, String text) {
         DiagLog.log(c, "btn", "fail: " + text);
+        ProximityService.showResult(text);
         ProximityService.announceCommand(c, text, R.raw.snd_fail);
         toast(c, text);
     }

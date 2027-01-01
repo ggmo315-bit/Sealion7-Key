@@ -180,7 +180,12 @@ final class Notifier {
         // Highlight the buttons that match the last known state (door lock, automation on).
         java.util.Map<String, Object> rt = ProximityService.recentStatus();
         int lock = lockState(rt);
-        mark(v, R.id.nb_depart, isPending("depart"), false);
+        // Depart: full colour while the climate it started is running.
+        boolean airOn = rt != null && BydApi.lng(rt.get("airRunState")) == 1;
+        boolean departPending = isPending("depart") && !airOn;
+        v.setTextViewText(R.id.nb_depart, departPending ? "출차\n보내는 중…"
+                : airOn ? "출차 준비됨\n공조 켜짐" : "출차\n준비하기");
+        mark(v, R.id.nb_depart, departPending, airOn);
         // One door button: it shows the current state and a tap sends the opposite.
         // Only a car known to be locked is opened; otherwise the tap locks (the safe side).
         // "Sending" ends as soon as the car reports the state that was asked for.

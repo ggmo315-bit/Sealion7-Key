@@ -92,7 +92,7 @@ public class RoboSmoke {
 
         // --- notification layout inflates and shows the three buttons
         View v = statusView();
-        assertEquals("출차", text(v, R.id.nb_depart));
+        assertEquals("출차\n준비하기", text(v, R.id.nb_depart));
         assertEquals("문 상태 모름\n눌러서 잠금", text(v, R.id.nb_door));
         assertEquals("근접 자동화\n꺼짐", text(v, R.id.nb_prox));
         System.out.println("ok  notification inflates with 3 buttons");
@@ -169,6 +169,17 @@ public class RoboSmoke {
         assertEquals("문\n보내는 중…", text(statusView(), R.id.nb_door));
         Notifier.clearPending("lock");
         System.out.println("ok  door button pending text");
+
+        // --- the result of a command is the first line of the notification
+        ProximityService.showResult("출차 준비 완료");
+        ProximityService.refreshNotification();
+        assertTrue(text(statusView(), R.id.nb_depart), text(statusView(), R.id.nb_depart).startsWith("출차"));
+        Method nt = ProximityService.class.getDeclaredMethod("notificationText");
+        nt.setAccessible(true);
+        String shown = (String) nt.invoke(svc);
+        assertTrue(shown, shown.startsWith("▶ 출차 준비 완료"));
+        assertFalse("an empty answer never shows 0% / 0km", shown.contains("0km"));
+        System.out.println("ok  result line on top: " + shown.split("\n")[0]);
 
         // --- a button command handed to the service ends (no network here → reported as failed)
         sc.withIntent(new Intent(c, ProximityService.class).setAction(ProximityService.ACTION_RUN)
