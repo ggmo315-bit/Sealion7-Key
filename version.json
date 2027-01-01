@@ -3,6 +3,6 @@
   "versionName": "0.9.45",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "문 잠금·열림 소리 교체, 알림의 출차 버튼을 다시 누르면 취소",
-  "apkSha": "a80373eaeaac62991d1e652a29107c835caa58f9"
+  "notes": "문 잠금·열림 소리 교체, 알림의 출차 버튼을 다시 누르면 취소(공조 끄기 + 잠금)",
+  "apkSha": "8e112d3a5d6e9d1d6e6b633dd1bf9cffe76e0c9d"
 }

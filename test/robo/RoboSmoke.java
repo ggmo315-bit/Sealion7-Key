@@ -211,9 +211,9 @@ public class RoboSmoke {
         ls.set(null, on);
         lsAt.setLong(null, System.currentTimeMillis());
         assertEquals("출차 준비됨\n눌러서 취소", text(statusView(), R.id.nb_depart));
-        Notifier.setPending("air_off", 60000);
+        Notifier.setPending("depart_cancel", 60000);
         assertEquals("출차 취소\n보내는 중…", text(statusView(), R.id.nb_depart));
-        Notifier.clearPending("air_off");
+        Notifier.clearPending("depart_cancel");
         ls.set(null, oldStatus);
         lsAt.setLong(null, oldAt);
         assertEquals("출차\n준비하기", text(statusView(), R.id.nb_depart));

@@ -182,12 +182,12 @@ final class Notifier {
         // Depart: full colour while the climate it started is running; a tap then cancels it.
         boolean airOn = rt != null && BydApi.lng(rt.get("airRunState")) == 1;
         boolean departPending = isPending("depart") && !airOn;
-        boolean cancelPending = isPending("air_off") && airOn;
+        boolean cancelPending = isPending("depart_cancel") && airOn;
         v.setTextViewText(R.id.nb_depart, departPending ? "출차\n보내는 중…"
                 : cancelPending ? "출차 취소\n보내는 중…"
                 : airOn ? "출차 준비됨\n눌러서 취소" : "출차\n준비하기");
         v.setOnClickPendingIntent(R.id.nb_depart, BaseActionWidgetProvider.notifClick(c,
-                airOn ? WidgetAirOff.class : WidgetDepart.class));
+                airOn ? WidgetDepartCancel.class : WidgetDepart.class));
         mark(v, R.id.nb_depart, departPending || cancelPending, airOn);
         // One door button: it shows the current state and a tap sends the opposite.
         // Only a car known to be locked is opened; otherwise the tap locks (the safe side).

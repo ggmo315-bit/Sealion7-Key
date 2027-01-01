@@ -96,6 +96,14 @@ final class WidgetExecutor {
                 types.add("LOCKDOOR");
                 labels.add("잠금");
                 params.add(null);
+            } else if ("depart_cancel".equals(actionId)) {
+                // Undo a depart: climate off, then lock again (this also folds the mirrors).
+                types.add("CLOSEAIR");
+                labels.add("공조 끄기");
+                params.add(null);
+                types.add("LOCKDOOR");
+                labels.add("잠금");
+                params.add(null);
             } else if ("air_on".equals(actionId)) {
                 types.add("OPENAIR");
                 labels.add("공조 켜기");
@@ -170,6 +178,7 @@ final class WidgetExecutor {
     private static String labelFor(String actionId) {
         switch (actionId) {
             case "depart": return "출차 준비";
+            case "depart_cancel": return "출차 취소";
             case "unlock": return "잠금 해제";
             case "lock": return "잠금";
             case "air_on": return "공조 켜기";
@@ -285,7 +294,7 @@ final class WidgetExecutor {
         switch (actionId) {
             case "depart": return R.raw.snd_ok;
             case "unlock": return R.raw.snd_unlock;
-            case "lock": return R.raw.snd_lock;
+            case "lock": case "depart_cancel": return R.raw.snd_lock;
             case "air_on": return R.raw.snd_air_on;
             case "air_off": return R.raw.snd_air_off;
             default: return R.raw.snd_ok;
