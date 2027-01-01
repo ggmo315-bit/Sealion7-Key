@@ -172,7 +172,6 @@ final class Notifier {
     private static RemoteViews statusButtons(Context c, String text) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.notif_status);
         v.setTextViewText(R.id.notif_text, text);
-        v.setOnClickPendingIntent(R.id.nb_depart, BaseActionWidgetProvider.notifClick(c, WidgetDepart.class));
         Intent prox = new Intent(c, ProximityService.class);
         prox.setAction(ProximityService.ACTION_TOGGLE_PROX);
         v.setOnClickPendingIntent(R.id.nb_prox, PendingIntent.getForegroundService(c, 2, prox,
@@ -180,12 +179,16 @@ final class Notifier {
         // Highlight the buttons that match the last known state (door lock, automation on).
         java.util.Map<String, Object> rt = ProximityService.recentStatus();
         int lock = lockState(rt);
-        // Depart: full colour while the climate it started is running.
+        // Depart: full colour while the climate it started is running; a tap then cancels it.
         boolean airOn = rt != null && BydApi.lng(rt.get("airRunState")) == 1;
         boolean departPending = isPending("depart") && !airOn;
+        boolean cancelPending = isPending("air_off") && airOn;
         v.setTextViewText(R.id.nb_depart, departPending ? "출차\n보내는 중…"
-                : airOn ? "출차 준비됨\n공조 켜짐" : "출차\n준비하기");
-        mark(v, R.id.nb_depart, departPending, airOn);
+                : cancelPending ? "출차 취소\n보내는 중…"
+                : airOn ? "출차 준비됨\n눌러서 취소" : "출차\n준비하기");
+        v.setOnClickPendingIntent(R.id.nb_depart, BaseActionWidgetProvider.notifClick(c,
+                airOn ? WidgetAirOff.class : WidgetDepart.class));
+        mark(v, R.id.nb_depart, departPending || cancelPending, airOn);
         // One door button: it shows the current state and a tap sends the opposite.
         // Only a car known to be locked is opened; otherwise the tap locks (the safe side).
         // "Sending" ends as soon as the car reports the state that was asked for.

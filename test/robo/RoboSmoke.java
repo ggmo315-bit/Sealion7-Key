@@ -199,6 +199,26 @@ public class RoboSmoke {
         assertFalse("an empty answer never shows 0% / 0km", shown.contains("0km"));
         System.out.println("ok  result line on top: " + shown.split("\n")[0]);
 
+        // --- depart button: once the climate runs, a tap cancels (climate off)
+        java.util.Map<String, Object> on = new java.util.HashMap<>();
+        on.put("airRunState", 1);
+        Field ls = ProximityService.class.getDeclaredField("lastStatus");
+        ls.setAccessible(true);
+        Field lsAt = ProximityService.class.getDeclaredField("lastStatusAtMs");
+        lsAt.setAccessible(true);
+        Object oldStatus = ls.get(null);
+        long oldAt = lsAt.getLong(null);
+        ls.set(null, on);
+        lsAt.setLong(null, System.currentTimeMillis());
+        assertEquals("출차 준비됨\n눌러서 취소", text(statusView(), R.id.nb_depart));
+        Notifier.setPending("air_off", 60000);
+        assertEquals("출차 취소\n보내는 중…", text(statusView(), R.id.nb_depart));
+        Notifier.clearPending("air_off");
+        ls.set(null, oldStatus);
+        lsAt.setLong(null, oldAt);
+        assertEquals("출차\n준비하기", text(statusView(), R.id.nb_depart));
+        System.out.println("ok  depart button turns into cancel while the climate runs");
+
         // --- a button command handed to the service ends (no network here → reported as failed)
         sc.withIntent(new Intent(c, ProximityService.class).setAction(ProximityService.ACTION_RUN)
                 .putExtra(ProximityService.EXTRA_RUN_ID, "lock")).startCommand(0, 3);
