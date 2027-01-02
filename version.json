@@ -1,8 +1,8 @@
 {
-  "versionCode": 63,
-  "versionName": "0.9.45",
+  "versionCode": 64,
+  "versionName": "0.9.46",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "문 잠금·열림 소리 교체, 알림의 출차 버튼을 다시 누르면 취소(공조 끄기 + 잠금)",
-  "apkSha": "8e112d3a5d6e9d1d6e6b633dd1bf9cffe76e0c9d"
+  "notes": "출차 준비 후 차 블루투스 확인·다시 연결, 주행 중 근접 자동 잠금·해제 차단",
+  "apkSha": "395b8fdd3811591cb948e43ba253bba7dd6a93cc"
 }
