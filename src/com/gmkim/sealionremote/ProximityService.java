@@ -739,9 +739,42 @@ public class ProximityService extends Service {
      * already have reached the car.
      */
     private BydApi.CommandResult command(String type, Map<String, Object> params) throws Exception {
+        try {
+            return commandOnce(type, params);
+        } catch (BydApi.ApiException e) {
+            if (!worthFreshLogin(e)) throw e;
+            restartSession(type, "code=" + e.code);
+        } catch (java.security.GeneralSecurityException e) {
+            // The answer could not be decrypted: the session keys are stale.
+            restartSession(type, e.getClass().getSimpleName());
+        }
+        return commandOnce(type, params);
+    }
+
+    private BydApi.CommandResult commandOnce(String type, Map<String, Object> params) throws Exception {
         ensureSession();
         if (!api.commandsEnabled()) PinGuard.verify(this, api, vin, pinHash);
         return api.command(vin, type, params, pinHash);
+    }
+
+    /**
+     * A server error on the request that starts a command (so the car did nothing yet):
+     * log in from scratch, which is what restarting the app does, and send it once more.
+     * Never for a wrong PIN or login (that could lock the account), and not for a car
+     * that is asleep or busy, which a new login does not change.
+     */
+    private static boolean worthFreshLogin(BydApi.ApiException e) {
+        if (!"/control/remoteControl".equals(e.endpoint)) return false;
+        String c = e.code == null ? "" : e.code;
+        return !(c.equals("6002") || c.equals("6024") || c.equals("1001") || c.equals("3002")
+                || c.equals("5005") || c.equals("5006") || c.equals("5011"));
+    }
+
+    private void restartSession(String type, String why) {
+        diag("command " + type + " server error (" + why + "): fresh login, one more try");
+        Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 서버 오류: 다시 로그인해서 한 번 더 시도");
+        api = null;
+        sessionEmail = "";
     }
 
     private String timeStr(long ms) {
