@@ -77,7 +77,8 @@ final class DiagLog {
         sb.append(" grace=").append(Prefs.proxGraceSec(c)).append("s confirm=").append(Prefs.proxConfirmMs(c));
         sb.append("ms lost=").append(Prefs.proxLostSec(c)).append("s");
         sb.append(" device=").append(Prefs.proxDeviceAddr(c).isEmpty() ? "none" : "set");
-        sb.append(" notifBg=").append(Prefs.notifBg(c)).append(" refresh=").append(Prefs.autoRefresh(c));
+        sb.append(" notifBg=").append(Prefs.notifBg(c)).append(" refresh=").append(Prefs.autoRefresh(c))
+                .append(" btReconnect=").append(Prefs.proxBtReconnect(c));
         sb.append(" locFine=").append(granted(c, "android.permission.ACCESS_FINE_LOCATION"));
         if (Build.VERSION.SDK_INT >= 29) {
             sb.append(" locBg=").append(granted(c, "android.permission.ACCESS_BACKGROUND_LOCATION"));

@@ -1769,10 +1769,10 @@ public class MainActivity extends Activity {
             Prefs.setProxBtReconnect(this, !Prefs.proxBtReconnect(this));
             updateSettingLabels();
             setResult(Prefs.proxBtReconnect(this)
-                    ? "시험 기능: 원격 시동(공조 켜짐) 상태에서 자동 잠금 해제 후 폰 블루투스를 껐다 켜요"
+                    ? "공조가 켜진 차에 다가가 문이 열리면 10초 뒤 블루투스 연결을 확인하고, 안 돼 있으면 폰 블루투스를 껐다 켜요"
                     : "차 블루투스 다시 연결을 껐어요");
         });
-        addToPage(pageProx, "접근 시 차 블루투스 다시 연결 (시험)", btReconnectBtn);
+        addToPage(pageProx, "출차 준비 후 차 블루투스 확인·다시 연결", btReconnectBtn);
         addToPage(pageProx, "신호 측정 (문제 진단용)", smallButton("시작", v -> openMeasureDialog()));
 
         airOffBtn = smallButton("", v -> {

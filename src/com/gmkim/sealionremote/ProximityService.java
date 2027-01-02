@@ -424,6 +424,9 @@ public class ProximityService extends Service {
         if (h != null) h.postDelayed(s::refreshStatusNotification, 13000L);
     }
 
+    /** After an automatic unlock, wait this long before checking the phone-audio connection. */
+    private static final long BT_CHECK_DELAY_MS = 10000L;
+
     /** True while we switch Bluetooth off and on ourselves (BLE thread only). */
     private boolean btCycling = false;
 
@@ -442,7 +445,7 @@ public class ProximityService extends Service {
                     == android.bluetooth.BluetoothProfile.STATE_CONNECTED
                     || ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP)
                     == android.bluetooth.BluetoothProfile.STATE_CONNECTED) {
-                diag("bt reconnect: skipped, phone audio already connected to something");
+                diag("bt reconnect: not needed, phone audio is connected");
                 return;
             }
             btCycling = true;
@@ -480,10 +483,15 @@ public class ProximityService extends Service {
         try {
             BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
             BluetoothAdapter ad = bm.getAdapter();
-            diag("bt reconnect: after 15s headset="
-                    + ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.HEADSET)
-                    + " a2dp=" + ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP)
-                    + " (2 = connected)");
+            int hs = ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.HEADSET);
+            int a2 = ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP);
+            diag("bt reconnect: after 15s headset=" + hs + " a2dp=" + a2 + " (2 = connected)");
+            boolean ok = hs == android.bluetooth.BluetoothProfile.STATE_CONNECTED
+                    || a2 == android.bluetooth.BluetoothProfile.STATE_CONNECTED;
+            String t = timeStr(System.currentTimeMillis());
+            Prefs.appendAction(this, t + (ok ? " 차 블루투스 연결됨 (다시 연결 후)" : " 차 블루투스 다시 연결 실패"));
+            showResult(ok ? "차 블루투스 연결됨" : "차 블루투스 연결 안 됨 — 직접 연결해 주세요");
+            refreshStatusNotification();
         } catch (Exception e) {
             diag("bt reconnect: profile check failed " + e);
         }
@@ -708,7 +716,8 @@ public class ProximityService extends Service {
                 updateStatusLine("● 실행 중 · 차 응답 대기 중");
             }
             diag("status ok lock=" + lockText(rt) + " air=" + BydApi.lng(rt.get("airRunState"))
-                    + " online=" + BydApi.lng(rt.get("onlineState")) + " ready=" + BydApi.isRealtimeReady(rt));
+                    + " online=" + BydApi.lng(rt.get("onlineState")) + " ready=" + BydApi.isRealtimeReady(rt)
+                    + " gear=" + BydApi.s(rt.get("powerGear")) + " speed=" + BydApi.s(rt.get("speed")));
             if (Prefs.notifAlerts(this)) evaluateAlerts(rt);
         } catch (Exception e) {
             if (!Prefs.hasAccount(this)) {
@@ -1179,6 +1188,18 @@ public class ProximityService extends Service {
         }
         // The user may have paused auto-lock while this event was waiting.
         if (!approaching && Prefs.proxSnoozeUntil(this) > startedAt) return;
+        // A moving car has its driver in it: whatever the signal did, this is not
+        // someone walking away or coming back (seen in the 2027-01-02 log).
+        Map<String, Object> seen = recentStatus();
+        double speed = seen == null ? Double.NaN : BydApi.dbl(seen.get("speed"));
+        if (!Double.isNaN(speed) && speed > 1) {
+            diag("proximity " + (approaching ? "unlock" : "lock") + " skipped: driving speed=" + speed);
+            Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접: 주행 중이라 "
+                    + (approaching ? "잠금 해제" : "잠금") + "를 보내지 않음");
+            if (!approaching) logic.keepNearAfterRestart(SystemClock.elapsedRealtime());
+            syncProxState();
+            return;
+        }
         if (eventDry) {
             long now = System.currentTimeMillis();
             String t = timeStr(now);
@@ -1246,7 +1267,8 @@ public class ProximityService extends Service {
                     long air = st == null ? 0 : BydApi.lng(st.get("airRunState"));
                     diag("bt reconnect: air=" + air);
                     Handler bh = bleH;
-                    if (air == 1 && bh != null) bh.post(this::cycleBluetoothForReconnect);
+                    // Give the car a moment to connect by itself; only then step in.
+                    if (air == 1 && bh != null) bh.postDelayed(this::cycleBluetoothForReconnect, BT_CHECK_DELAY_MS);
                 }
                 netH.removeCallbacks(statusTick);
                 netH.postDelayed(statusTick, 4000L);
