@@ -126,6 +126,39 @@ final class WidgetExecutor {
                     api, vin, pinHash,
                     types.toArray(new String[0]), labels.toArray(new String[0]),
                     paramArr, null, 400);
+            // Steps that clearly failed are sent once more on a brand-new login, which is
+            // what restarting the app does. Never after a PIN problem (account lock risk),
+            // and never a step whose result is merely unknown (it may have been done).
+            List<Integer> redo = new ArrayList<>();
+            for (int i = 0; i < outcomes.size(); i++) {
+                CommandSequence.Outcome o = outcomes.get(i);
+                if (!o.ok && !o.unknown && !o.skipped && (o.why == null || !o.why.contains("PIN"))) redo.add(i);
+            }
+            if (!redo.isEmpty()) {
+                try {
+                    DiagLog.log(c, "btn", actionId + " retry after fresh login: " + redo.size() + " step(s), first="
+                            + outcomes.get(redo.get(0)).why);
+                    Thread.sleep(2000);
+                    BydApi api2 = new BydApi(email, pw.trim());
+                    Country.byKey(Prefs.country(c)).applyTo(api2);
+                    api2.login();
+                    PinGuard.verify(c, api2, vin, pinHash);
+                    String[] t2 = new String[redo.size()];
+                    String[] l2 = new String[redo.size()];
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object>[] p2 = new Map[redo.size()];
+                    for (int k = 0; k < redo.size(); k++) {
+                        t2[k] = types.get(redo.get(k));
+                        l2[k] = labels.get(redo.get(k));
+                        p2[k] = params.get(redo.get(k));
+                    }
+                    List<CommandSequence.Outcome> again = CommandSequence.run(api2, vin, pinHash, t2, l2, p2, null, 400);
+                    outcomes = new ArrayList<>(outcomes);
+                    for (int k = 0; k < again.size(); k++) outcomes.set(redo.get(k), again.get(k));
+                } catch (Exception e) {
+                    DiagLog.log(c, "btn", actionId + " retry failed: " + describe(e));
+                }
+            }
             boolean allOk = true;
             boolean anyUnknown = false;
             String firstProblem = null;

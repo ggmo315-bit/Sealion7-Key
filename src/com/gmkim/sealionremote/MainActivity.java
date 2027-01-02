@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
     private TextView statLockVal, statBattVal, statRangeVal, statTempVal;
     private ImageView statLockIcon;
     private Button lockWinBtn, lockTrunkBtn, lowBattBtn;
-    private Button proxBtn, proxDryBtn, deviceBtn, openRssiBtn, lockRssiBtn, graceBtn, confirmBtn2, snoozeBtn, airOnBtn, airOffBtn, btReconnectBtn;
+    private Button proxBtn, proxDryBtn, deviceBtn, openRssiBtn, lockRssiBtn, graceBtn, confirmBtn2, snoozeBtn, airOnBtn, airOffBtn, btReconnectBtn, carAudioBtn;
     private Button bgBtn, alertsBtn, cmdBtn, soundBtn, volumeBtn;
     private Button bgIndicator, battOptBtn, lostBtn, simpleBtn, updateBtn;
     private volatile boolean updating = false;
@@ -1769,10 +1769,12 @@ public class MainActivity extends Activity {
             Prefs.setProxBtReconnect(this, !Prefs.proxBtReconnect(this));
             updateSettingLabels();
             setResult(Prefs.proxBtReconnect(this)
-                    ? "시험 기능: 원격 시동(공조 켜짐) 상태에서 자동 잠금 해제 후 폰 블루투스를 껐다 켜요"
+                    ? "공조가 켜진 차에 다가가 문이 열리면 10초 뒤 블루투스 연결을 확인하고, 안 돼 있으면 폰 블루투스를 껐다 켜요"
                     : "차 블루투스 다시 연결을 껐어요");
         });
-        addToPage(pageProx, "접근 시 차 블루투스 다시 연결 (시험)", btReconnectBtn);
+        addToPage(pageProx, "출차 준비 후 차 블루투스 확인·다시 연결", btReconnectBtn);
+        carAudioBtn = smallButton("", v -> openCarAudioDialog());
+        addToPage(pageProx, "차 오디오 연결 중 자동 잠금·열림 보류", carAudioBtn);
         addToPage(pageProx, "신호 측정 (문제 진단용)", smallButton("시작", v -> openMeasureDialog()));
 
         airOffBtn = smallButton("", v -> {
@@ -1994,6 +1996,10 @@ public class MainActivity extends Activity {
             snoozeBtn.setText("안 쉼");
         }
         airOnBtn.setText(Prefs.proxAutoAirOn(this) ? "켜짐" : "꺼짐");
+        if (carAudioBtn != null) {
+            carAudioBtn.setText(!Prefs.proxHoldOnCarAudio(this) ? "꺼짐"
+                    : Prefs.carAudioAddr(this).isEmpty() ? "켜짐 (자동: BYD)" : "켜짐 (" + Prefs.carAudioName(this) + ")");
+        }
         if (btReconnectBtn != null) btReconnectBtn.setText(Prefs.proxBtReconnect(this) ? "켜짐" : "꺼짐");
         airOffBtn.setText(Prefs.proxAutoAirOff(this) ? "켜짐" : "꺼짐");
         bgBtn.setText(Prefs.notifBg(this) ? "켜짐" : "꺼짐");
@@ -3212,6 +3218,39 @@ public class MainActivity extends Activity {
                     else Prefs.setProxSnoozeUntil(this, System.currentTimeMillis() + mins[w] * 60000L);
                     updateSettingLabels();
                     setResult(mins[w] == 0 ? "자동 잠금 쉬기 해제" : ("자동 잠금을 " + opts[w] + " 동안 쉬어요"));
+                })
+                .show();
+    }
+
+    /** Which paired device is the car's calls/music connection. */
+    private void openCarAudioDialog() {
+        if (!alive()) return;
+        final List<String> labels = new ArrayList<>();
+        final List<String[]> vals = new ArrayList<>();
+        labels.add("끄기 (보류하지 않음)");
+        vals.add(null);
+        labels.add("자동 (이름에 BYD가 들어간 기기)");
+        vals.add(new String[]{"", ""});
+        try {
+            android.bluetooth.BluetoothAdapter ad = android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+            if (ad != null) {
+                for (android.bluetooth.BluetoothDevice d : ad.getBondedDevices()) {
+                    String n = d.getName() == null ? d.getAddress() : d.getName();
+                    labels.add(n);
+                    vals.add(new String[]{n, d.getAddress()});
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("차의 전화·음악 블루투스 기기")
+                .setItems(labels.toArray(new String[0]), (d, w) -> {
+                    String[] v = vals.get(w);
+                    Prefs.setProxHoldOnCarAudio(this, v != null);
+                    if (v != null) Prefs.setCarAudio(this, v[0], v[1]);
+                    updateSettingLabels();
+                    setResult(v == null ? "차 오디오 연결 중에도 자동 잠금·열림을 해요"
+                            : "차 오디오가 연결돼 있는 동안 자동 잠금·열림을 보류해요");
                 })
                 .show();
     }

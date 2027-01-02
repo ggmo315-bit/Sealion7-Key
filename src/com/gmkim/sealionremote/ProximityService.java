@@ -207,6 +207,15 @@ public class ProximityService extends Service {
         } catch (Exception ignored) {
         }
         try {
+            BluetoothAdapter ad = BluetoothAdapter.getDefaultAdapter();
+            if (ad != null) {
+                ad.getProfileProxy(this, profileListener, android.bluetooth.BluetoothProfile.HEADSET);
+                ad.getProfileProxy(this, profileListener, android.bluetooth.BluetoothProfile.A2DP);
+            }
+        } catch (Exception e) {
+            diag("car audio: profile proxy failed " + e);
+        }
+        try {
             IntentFilter f = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
             registerReceiver(btReceiver, f);
             btReceiverRegistered = true;
@@ -303,6 +312,16 @@ public class ProximityService extends Service {
         cancelPendingAction();
         stopBle();
         releaseAwake();
+        try {
+            BluetoothAdapter ad = BluetoothAdapter.getDefaultAdapter();
+            if (ad != null) {
+                if (headsetProxy != null) ad.closeProfileProxy(android.bluetooth.BluetoothProfile.HEADSET, headsetProxy);
+                if (a2dpProxy != null) ad.closeProfileProxy(android.bluetooth.BluetoothProfile.A2DP, a2dpProxy);
+            }
+        } catch (Exception ignored) {
+        }
+        headsetProxy = null;
+        a2dpProxy = null;
         if (btReceiverRegistered) {
             try {
                 unregisterReceiver(btReceiver);
@@ -424,6 +443,61 @@ public class ProximityService extends Service {
         if (h != null) h.postDelayed(s::refreshStatusNotification, 13000L);
     }
 
+    // ---- the car's phone-audio connection (calls/music): connected means the driver is in the car
+    private volatile android.bluetooth.BluetoothProfile headsetProxy, a2dpProxy;
+    /** Held automatic locks in a row, with no strong signal in between. */
+    private int heldLocks = 0;
+    /** A phone that keeps walking away is locked anyway after this many held tries. */
+    private static final int HELD_LOCKS_MAX = 4;
+
+    private final android.bluetooth.BluetoothProfile.ServiceListener profileListener =
+            new android.bluetooth.BluetoothProfile.ServiceListener() {
+                @Override
+                public void onServiceConnected(int profile, android.bluetooth.BluetoothProfile proxy) {
+                    if (profile == android.bluetooth.BluetoothProfile.HEADSET) headsetProxy = proxy;
+                    else if (profile == android.bluetooth.BluetoothProfile.A2DP) a2dpProxy = proxy;
+                }
+
+                @Override
+                public void onServiceDisconnected(int profile) {
+                    if (profile == android.bluetooth.BluetoothProfile.HEADSET) headsetProxy = null;
+                    else if (profile == android.bluetooth.BluetoothProfile.A2DP) a2dpProxy = null;
+                }
+            };
+
+    /** Test hook: overrides the real lookup when not null. */
+    static volatile Boolean carAudioForTest = null;
+
+    /** 1 = the phone's calls/music are connected to the car, 0 = not, -1 = cannot tell. */
+    private int carAudioState() {
+        Boolean forced = carAudioForTest;
+        if (forced != null) return forced ? 1 : 0;
+        android.bluetooth.BluetoothProfile[] proxies = {headsetProxy, a2dpProxy};
+        String want = Prefs.carAudioAddr(this);
+        boolean asked = false;
+        try {
+            for (android.bluetooth.BluetoothProfile p : proxies) {
+                if (p == null) continue;
+                asked = true;
+                for (BluetoothDevice d : p.getConnectedDevices()) {
+                    if (!want.isEmpty()) {
+                        if (want.equalsIgnoreCase(d.getAddress())) return 1;
+                    } else {
+                        String name = d.getName();
+                        if (name != null && name.toUpperCase(Locale.US).contains("BYD")) return 1;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            diag("car audio: lookup failed " + e);
+            return -1;
+        }
+        return asked ? 0 : -1;
+    }
+
+    /** After an automatic unlock, wait this long before checking the phone-audio connection. */
+    private static final long BT_CHECK_DELAY_MS = 10000L;
+
     /** True while we switch Bluetooth off and on ourselves (BLE thread only). */
     private boolean btCycling = false;
 
@@ -438,11 +512,12 @@ public class ProximityService extends Service {
             BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
             final BluetoothAdapter ad = bm == null ? null : bm.getAdapter();
             if (ad == null || !ad.isEnabled()) return;
-            if (ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.HEADSET)
+            if (carAudioState() == 1
+                    || ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.HEADSET)
                     == android.bluetooth.BluetoothProfile.STATE_CONNECTED
                     || ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP)
                     == android.bluetooth.BluetoothProfile.STATE_CONNECTED) {
-                diag("bt reconnect: skipped, phone audio already connected to something");
+                diag("bt reconnect: not needed, phone audio is connected");
                 return;
             }
             btCycling = true;
@@ -480,10 +555,15 @@ public class ProximityService extends Service {
         try {
             BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
             BluetoothAdapter ad = bm.getAdapter();
-            diag("bt reconnect: after 15s headset="
-                    + ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.HEADSET)
-                    + " a2dp=" + ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP)
-                    + " (2 = connected)");
+            int hs = ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.HEADSET);
+            int a2 = ad.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP);
+            diag("bt reconnect: after 15s headset=" + hs + " a2dp=" + a2 + " (2 = connected)");
+            boolean ok = hs == android.bluetooth.BluetoothProfile.STATE_CONNECTED
+                    || a2 == android.bluetooth.BluetoothProfile.STATE_CONNECTED;
+            String t = timeStr(System.currentTimeMillis());
+            Prefs.appendAction(this, t + (ok ? " 차 블루투스 연결됨 (다시 연결 후)" : " 차 블루투스 다시 연결 실패"));
+            showResult(ok ? "차 블루투스 연결됨" : "차 블루투스 연결 안 됨 — 직접 연결해 주세요");
+            refreshStatusNotification();
         } catch (Exception e) {
             diag("bt reconnect: profile check failed " + e);
         }
@@ -659,9 +739,42 @@ public class ProximityService extends Service {
      * already have reached the car.
      */
     private BydApi.CommandResult command(String type, Map<String, Object> params) throws Exception {
+        try {
+            return commandOnce(type, params);
+        } catch (BydApi.ApiException e) {
+            if (!worthFreshLogin(e)) throw e;
+            restartSession(type, "code=" + e.code);
+        } catch (java.security.GeneralSecurityException e) {
+            // The answer could not be decrypted: the session keys are stale.
+            restartSession(type, e.getClass().getSimpleName());
+        }
+        return commandOnce(type, params);
+    }
+
+    private BydApi.CommandResult commandOnce(String type, Map<String, Object> params) throws Exception {
         ensureSession();
         if (!api.commandsEnabled()) PinGuard.verify(this, api, vin, pinHash);
         return api.command(vin, type, params, pinHash);
+    }
+
+    /**
+     * A server error on the request that starts a command (so the car did nothing yet):
+     * log in from scratch, which is what restarting the app does, and send it once more.
+     * Never for a wrong PIN or login (that could lock the account), and not for a car
+     * that is asleep or busy, which a new login does not change.
+     */
+    private static boolean worthFreshLogin(BydApi.ApiException e) {
+        if (!"/control/remoteControl".equals(e.endpoint)) return false;
+        String c = e.code == null ? "" : e.code;
+        return !(c.equals("6002") || c.equals("6024") || c.equals("1001") || c.equals("3002")
+                || c.equals("5005") || c.equals("5006") || c.equals("5011"));
+    }
+
+    private void restartSession(String type, String why) {
+        diag("command " + type + " server error (" + why + "): fresh login, one more try");
+        Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 서버 오류: 다시 로그인해서 한 번 더 시도");
+        api = null;
+        sessionEmail = "";
     }
 
     private String timeStr(long ms) {
@@ -708,7 +821,8 @@ public class ProximityService extends Service {
                 updateStatusLine("● 실행 중 · 차 응답 대기 중");
             }
             diag("status ok lock=" + lockText(rt) + " air=" + BydApi.lng(rt.get("airRunState"))
-                    + " online=" + BydApi.lng(rt.get("onlineState")) + " ready=" + BydApi.isRealtimeReady(rt));
+                    + " online=" + BydApi.lng(rt.get("onlineState")) + " ready=" + BydApi.isRealtimeReady(rt)
+                    + " gear=" + BydApi.s(rt.get("powerGear")) + " speed=" + BydApi.s(rt.get("speed")));
             if (Prefs.notifAlerts(this)) evaluateAlerts(rt);
         } catch (Exception e) {
             if (!Prefs.hasAccount(this)) {
@@ -1020,6 +1134,7 @@ public class ProximityService extends Service {
             logic.touch(nowMono);
             return;
         }
+        if (rssi >= Prefs.proxOpenRssi(this)) heldLocks = 0;
         if (!firstSignalLogged) {
             firstSignalLogged = true;
             Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접: 첫 신호 " + rssi + " dBm");
@@ -1179,6 +1294,35 @@ public class ProximityService extends Service {
         }
         // The user may have paused auto-lock while this event was waiting.
         if (!approaching && Prefs.proxSnoozeUntil(this) > startedAt) return;
+        // A moving car has its driver in it: whatever the signal did, this is not
+        // someone walking away or coming back (seen in the 2027-01-02 log).
+        Map<String, Object> seen = recentStatus();
+        double speed = seen == null ? Double.NaN : BydApi.dbl(seen.get("speed"));
+        if (!Double.isNaN(speed) && speed > 1) {
+            diag("proximity " + (approaching ? "unlock" : "lock") + " skipped: driving speed=" + speed);
+            Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접: 주행 중이라 "
+                    + (approaching ? "잠금 해제" : "잠금") + "를 보내지 않음");
+            if (!approaching) logic.keepNearAfterRestart(SystemClock.elapsedRealtime());
+            syncProxState();
+            return;
+        }
+        // Calls/music are playing through the car: the driver is sitting in it.
+        if (Prefs.proxHoldOnCarAudio(this) && carAudioState() == 1) {
+            if (approaching) {
+                diag("proximity unlock held: car audio connected");
+                Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접: 차 오디오 연결 중이라 잠금 해제 보류");
+                return;
+            }
+            if (lostSignal || ++heldLocks < HELD_LOCKS_MAX) {
+                diag("proximity lock held: car audio connected, count=" + heldLocks + " lost=" + lostSignal);
+                Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접: 차 오디오 연결 중이라 잠금 보류");
+                logic.keepNearAfterRestart(SystemClock.elapsedRealtime());
+                syncProxState();
+                return;
+            }
+            diag("proximity lock: car audio still connected but the phone stayed away, locking");
+        }
+        if (!approaching) heldLocks = 0;
         if (eventDry) {
             long now = System.currentTimeMillis();
             String t = timeStr(now);
@@ -1246,7 +1390,8 @@ public class ProximityService extends Service {
                     long air = st == null ? 0 : BydApi.lng(st.get("airRunState"));
                     diag("bt reconnect: air=" + air);
                     Handler bh = bleH;
-                    if (air == 1 && bh != null) bh.post(this::cycleBluetoothForReconnect);
+                    // Give the car a moment to connect by itself; only then step in.
+                    if (air == 1 && bh != null) bh.postDelayed(this::cycleBluetoothForReconnect, BT_CHECK_DELAY_MS);
                 }
                 netH.removeCallbacks(statusTick);
                 netH.postDelayed(statusTick, 4000L);
@@ -1258,9 +1403,18 @@ public class ProximityService extends Service {
                     notifyAlert("근접 자동", "문 잠금 해제 (" + timeStr(now) + ")", R.raw.snd_unlock);
                 }
             } else {
-                BydApi.CommandResult r = sendLock(gen, eventDry, eventAtMs, self);
-                diag("lock result success=" + r.success + " unknown=" + r.unknown + " msg=" + r.message);
-                for (int n = 0; n < LOCK_FAIL_RETRIES && !r.success && !r.unknown; n++) {
+                BydApi.CommandResult r = null;
+                BydApi.ApiException lockErr = null;
+                try {
+                    r = sendLock(gen, eventDry, eventAtMs, self);
+                    diag("lock result success=" + r.success + " unknown=" + r.unknown + " msg=" + r.message);
+                } catch (BydApi.ApiException e) {
+                    // The server refused or lost the request. Locking twice does no harm,
+                    // so this is checked again and retried like an unconfirmed lock.
+                    lockErr = e;
+                    diag("lock error code=" + e.code);
+                }
+                for (int n = 0; n < LOCK_FAIL_RETRIES && (r == null || (!r.success && !r.unknown)); n++) {
                     // Not confirmed by the car (door still open, car busy): try again while
                     // the phone is still away and nothing newer is waiting.
                     holdAwake(WAKE_FOR_ACTION_MS);
@@ -1268,10 +1422,23 @@ public class ProximityService extends Service {
                     if (!stillValid(gen, eventDry) || pendingProx != self
                             || Prefs.proxSnoozeUntil(this) > System.currentTimeMillis()
                             || logic.state() != ProximityLogic.STATE_FAR) break;
-                    Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접 자동 잠금 재시도 (차량 미확인)");
-                    r = sendLock(gen, eventDry, System.currentTimeMillis(), self);
-                    diag("lock retry result success=" + r.success + " unknown=" + r.unknown + " msg=" + r.message);
+                    if (Prefs.proxHoldOnCarAudio(this) && carAudioState() == 1) {
+                        diag("lock retry dropped: car audio connected");
+                        break;
+                    }
+                    Prefs.appendAction(this, timeStr(System.currentTimeMillis()) + " 근접 자동 잠금 재시도 ("
+                            + (r == null ? "오류 " + lockErr.code : "차량 미확인") + ")");
+                    try {
+                        r = sendLock(gen, eventDry, System.currentTimeMillis(), self);
+                        lockErr = null;
+                        diag("lock retry result success=" + r.success + " unknown=" + r.unknown + " msg=" + r.message);
+                    } catch (BydApi.ApiException e) {
+                        r = null;
+                        lockErr = e;
+                        diag("lock retry error code=" + e.code);
+                    }
                 }
+                if (r == null) throw lockErr;
                 long now = System.currentTimeMillis();
                 if (r.unknown) {
                     Prefs.appendAction(this, timeStr(now) + " 근접 자동 잠금 결과 미확인"

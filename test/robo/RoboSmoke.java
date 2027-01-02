@@ -140,6 +140,58 @@ public class RoboSmoke {
         assertTrue(ProximityService.proxState.startsWith("차 옆"));
         System.out.println("ok  cooldown then unlock");
 
+        // --- a moving car: a "leaving" seen by the radio sends nothing and stays "near"
+        java.util.Map<String, Object> drive = new java.util.HashMap<>();
+        drive.put("speed", "42");
+        Field ls0 = ProximityService.class.getDeclaredField("lastStatus");
+        ls0.setAccessible(true);
+        Field at0 = ProximityService.class.getDeclaredField("lastStatusAtMs");
+        at0.setAccessible(true);
+        Object keepS = ls0.get(null);
+        long keepAt = at0.getLong(null);
+        ls0.set(null, drive);
+        at0.setLong(null, System.currentTimeMillis());
+        advance(11000);
+        rssi(-95, 30, 500);
+        assertTrue(diag(), diag().contains("lock skipped: driving"));
+        assertTrue(ProximityService.proxState, ProximityService.proxState.startsWith("차 옆"));
+        ls0.set(null, keepS);
+        at0.setLong(null, keepAt);
+        rssi(-55, 4, 400);
+        System.out.println("ok  driving: no lock, stays near");
+
+        // --- car audio connected: the leaving is held three times, the fourth locks anyway
+        ProximityService.carAudioForTest = true;
+        int locksBefore = diag().split("proximity lock begin").length;
+        for (int i = 0; i < 3; i++) {
+            advance(11000);
+            rssi(-95, 30, 500);
+            assertTrue(ProximityService.proxState, ProximityService.proxState.startsWith("차 옆"));
+        }
+        assertTrue(diag(), diag().contains("lock held: car audio connected, count=3"));
+        rssi(-55, 4, 400);
+        advance(11000);
+        rssi(-95, 30, 500);
+        assertTrue("a strong signal resets the count", diag().contains("count=1 lost=false"));
+        ProximityService.carAudioForTest = false;
+        rssi(-55, 4, 400);
+        System.out.println("ok  car audio connected: automatic lock is held (" 
+                + (diag().split("proximity lock begin").length - locksBefore) + " tries)");
+
+        // --- bluetooth reconnect: off, then on again by itself, never left off
+        Method cyc = ProximityService.class.getDeclaredMethod("cycleBluetoothForReconnect");
+        cyc.setAccessible(true);
+        Shadows.shadowOf(BluetoothAdapter.getDefaultAdapter()).setEnabled(true);
+        cyc.invoke(svc);
+        assertTrue(diag(), diag().contains("bt reconnect: disable=true"));
+        advance(11000);
+        idle();
+        assertTrue("bluetooth is on again", BluetoothAdapter.getDefaultAdapter().isEnabled());
+        Field cycling = ProximityService.class.getDeclaredField("btCycling");
+        cycling.setAccessible(true);
+        cycling.setBoolean(svc, false);
+        System.out.println("ok  bluetooth reconnect turns bluetooth back on");
+
         // --- signal survey: packets are recorded, nothing is sent, the state stays
         String before = ProximityService.proxState;
         int acts = Prefs.actionLog(c).split("이탈 감지").length;
