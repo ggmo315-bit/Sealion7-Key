@@ -160,6 +160,24 @@ public class RoboSmoke {
         rssi(-55, 4, 400);
         System.out.println("ok  driving: no lock, stays near");
 
+        // --- car audio connected: the leaving is held three times, the fourth locks anyway
+        ProximityService.carAudioForTest = true;
+        int locksBefore = diag().split("proximity lock begin").length;
+        for (int i = 0; i < 3; i++) {
+            advance(11000);
+            rssi(-95, 30, 500);
+            assertTrue(ProximityService.proxState, ProximityService.proxState.startsWith("차 옆"));
+        }
+        assertTrue(diag(), diag().contains("lock held: car audio connected, count=3"));
+        rssi(-55, 4, 400);
+        advance(11000);
+        rssi(-95, 30, 500);
+        assertTrue("a strong signal resets the count", diag().contains("count=1 lost=false"));
+        ProximityService.carAudioForTest = false;
+        rssi(-55, 4, 400);
+        System.out.println("ok  car audio connected: automatic lock is held (" 
+                + (diag().split("proximity lock begin").length - locksBefore) + " tries)");
+
         // --- bluetooth reconnect: off, then on again by itself, never left off
         Method cyc = ProximityService.class.getDeclaredMethod("cycleBluetoothForReconnect");
         cyc.setAccessible(true);

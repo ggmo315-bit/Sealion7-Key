@@ -78,7 +78,9 @@ final class DiagLog {
         sb.append("ms lost=").append(Prefs.proxLostSec(c)).append("s");
         sb.append(" device=").append(Prefs.proxDeviceAddr(c).isEmpty() ? "none" : "set");
         sb.append(" notifBg=").append(Prefs.notifBg(c)).append(" refresh=").append(Prefs.autoRefresh(c))
-                .append(" btReconnect=").append(Prefs.proxBtReconnect(c));
+                .append(" btReconnect=").append(Prefs.proxBtReconnect(c))
+                .append(" holdCarAudio=").append(Prefs.proxHoldOnCarAudio(c))
+                .append(" carAudio=").append(Prefs.carAudioAddr(c).isEmpty() ? "auto" : "set");
         sb.append(" locFine=").append(granted(c, "android.permission.ACCESS_FINE_LOCATION"));
         if (Build.VERSION.SDK_INT >= 29) {
             sb.append(" locBg=").append(granted(c, "android.permission.ACCESS_BACKGROUND_LOCATION"));

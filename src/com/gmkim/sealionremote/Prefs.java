@@ -399,6 +399,16 @@ final class Prefs {
         sp(c).edit().putString(KEY_PROX_NAME, name).putString(KEY_PROX_ADDR, addr).apply();
     }
 
+    /** The car's phone-audio (calls/music) Bluetooth device; empty = any connected device named BYD. */
+    static String carAudioAddr(Context c) { return sp(c).getString("car_audio_addr", ""); }
+    static String carAudioName(Context c) { return sp(c).getString("car_audio_name", ""); }
+    static void setCarAudio(Context c, String name, String addr) {
+        sp(c).edit().putString("car_audio_name", name).putString("car_audio_addr", addr).apply();
+    }
+    /** While the phone plays through the car, the driver is in it: hold automatic lock/unlock. */
+    static boolean proxHoldOnCarAudio(Context c) { return sp(c).getBoolean("prox_hold_car_audio", true); }
+    static void setProxHoldOnCarAudio(Context c, boolean on) { sp(c).edit().putBoolean("prox_hold_car_audio", on).apply(); }
+
     static int proxOpenRssi(Context c) { return sp(c).getInt(KEY_PROX_OPEN_RSSI, -62); }
 
     /** Minimum gap between approach (unlock) and departure (lock) thresholds. */

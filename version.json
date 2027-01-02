@@ -3,6 +3,6 @@
   "versionName": "0.9.46",
   "apk": "Sealion7-Key.apk",
   "minSdk": 26,
-  "notes": "출차 준비 후 차 블루투스 확인·다시 연결, 주행 중 근접 자동 잠금·해제 차단",
-  "apkSha": "395b8fdd3811591cb948e43ba253bba7dd6a93cc"
+  "notes": "차 오디오 연결 중 자동 잠금·열림 보류, 자동 잠금 오류 시 재확인 후 재시도, 출차 준비 후 차 블루투스 확인·다시 연결, 주행 중 근접 동작 차단",
+  "apkSha": "9e46fb2fd1a8ece603bd8e967ef5f06e6c89e74a"
 }
